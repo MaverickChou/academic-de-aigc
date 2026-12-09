@@ -1192,8 +1192,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_bt.add_argument("input", type=Path, help="Input .txt / .md / .tex / .docx file")
     p_bt.add_argument("-o", "--output", type=Path, required=True, help="Output file path")
     p_bt.add_argument("--provider", choices=["auto", "google", "mymemory", "deepl", "azure", "libre"], default="auto")
-    p_bt.add_argument("--pivot", default="zh-CN", help="Pivot language(s), comma-separated (default: zh-CN)")
-    p_bt.add_argument("--keep", default="", help="Comma-separated domain terms to freeze")
+    p_bt.add_argument("--mode", choices=["academic", "reflective"], default="academic", help="Used when --pivot auto (academic->de, reflective->zh-CN)")
+    p_bt.add_argument("--pivot", default="auto", help="Pivot language(s), comma-separated (e.g., auto, de, zh-CN, ja,de). Default: auto")
+    p_bt.add_argument("--keep", default="", help="Protected domain terms (use ';' if terms contain commas, else ',')")
 
     p_docx = subparsers.add_parser("docx-apply", help="Write revised plain-text paragraphs back into a .docx template.")
     p_docx.add_argument("template", type=Path, help="Original formatted .docx file")
@@ -1292,7 +1293,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.cmd == "backtranslate":
-        pivots = [p.strip() for p in args.pivot.split(",") if p.strip()]
+        if args.pivot.strip().lower() == "auto":
+            pivots = ["de"] if args.mode == "academic" else ["zh-CN"]
+        else:
+            pivots = [p.strip() for p in args.pivot.split(",") if p.strip()]
         keep_terms = _parse_keep_terms(args.keep)
         if args.input.suffix.lower() == ".docx":
             if args.output.suffix.lower() != ".docx":

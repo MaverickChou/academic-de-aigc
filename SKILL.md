@@ -51,33 +51,29 @@ Review the proxy metrics before editing:
 - **AI-Humanizer Pivot Traps** (target `0`)
 - **Paragraph Length CV** (target `>= 0.25`) & **Sentence SD / CV** (`SD >= 7.0`, `CV >= 0.35`)
 
-### Stage 2: Deep Neural-Aware Rewriting
+### Stage 2: Human-Like Asymmetric Drafting (Fact-Card Method)
 
 Choose Strategy A when the user provides their own rough draft/notes, or Strategy B when rewriting an AI draft:
 
 - **Strategy A (Minimal-Edit Human-Draft Mode)**: Preserve the user's own word order and phrasing; fix only objective grammar/clarity issues. Never "upgrade" plain verbs into corporate or textbook English.
-- **Strategy B (Anti-Textbook / Concrete Reconstruction)**: Load [references/ai_patterns_and_rewriting_guide.md](./references/ai_patterns_and_rewriting_guide.md) and:
-  1. Kill "textbook explainer" definitions (*"Unlike a basic checklist, it lays out..."*).
-  2. Break symmetrical parallel contrasts (`Unlike X, Y...`, `Whether A or B, C...`, `When X, some... while others...`).
-  3. Never insert artificial 4-6 word pivot traps (*"That view was too narrow."*).
-  4. Keep gerund-led sentences `< 8%` and purge abstract LLM-ese.
-  5. Replace generic third-person hypotheticals and moral aphorisms with concrete first-person or empirical observations.
-  6. Remove em-dashes (`—`) and minimize Rule-of-Three lists.
-  7. **Break 1-to-1 Paraphrasing Skeletons (Anti-GPTZero 5.0b `Possible AI Paraphrasing`)**: Never keep the original AI draft's exact sentence-by-sentence order. Reorder discourse blocks (e.g., move the survey/method earlier, merge two theory sentences into one contrast), change total sentence count by at least 20-30%, and confirm `SD >= 7.0` and `CV >= 0.35` *after* NMT back-translation.
+- **Strategy B (Fact-Card Deconstruction + Human Style Anchor)**: Load [references/human_academic_style_anchors.md](./references/human_academic_style_anchors.md) and [references/ai_patterns_and_rewriting_guide.md](./references/ai_patterns_and_rewriting_guide.md):
+  1. **Deconstruct to Raw Fact Cards**: Strip the AI draft into bare bullet facts (numbers, citations, institutional details, variables). Discard 100% of the draft's transitions, topic bridges, and rhetorical contrasts.
+  2. **Draft Asymmetric Blocks**: Re-order and write each block independently with varied roles (e.g., lead with concrete case data instead of a universal maxim; synthesize 2-3 citations in one sentence; use natural academic `We` / `Our` for the research design). Never keep the original 1-to-1 sentence skeleton.
+  3. **Zero Global Smoothing**: Do NOT run a final "improve flow/transitions" pass after stitching blocks together.
+  4. **Eliminate All LLM Tells**: Zero em-dashes (`—`), zero AI-pivot traps, zero infinitive-purpose openers (`To differentiate...`), zero mid-sentence colon reveals (`X points the other way:`), zero academic bridge clichés (`In this context`, `In practice, however`, `provides a well-suited empirical setting`), and `< 8%` gerund-led sentences.
+  5. **Optional User Style Anchor**: If the user provides a pre-2022 journal sample or their own past writing, mirror its exact voice, verb simplicity, and sentence cadence.
 
-### Stage 3: Pluggable Non-AI NMT Back-Translation
+### Stage 3: Pluggable Non-AI NMT Back-Translation (Long-Form `>= 500` Words)
 
-Pass the rewritten draft through the built-in non-AI NMT back-translator (`EN -> zh-CN/de/ja -> EN`) while automatically freezing citations, math, and `--keep` domain terms:
+Pass the asymmetrically drafted text through the built-in non-AI NMT back-translator while automatically freezing citations, math, and `;`-separated `--keep` domain terms:
 
 ```bash
-# Default auto provider (Google NMT with automatic MyMemory fallback + batching + retries)
+# Academic papers: use --pivot de (German, cleaner academic syntax & lower red-team overlap than zh-CN)
+# or multi-hop --pivot ja,de for stronger perturbation
 python scripts/aigc_audit.py backtranslate "<revised_file>" -o "<nmt_file>" \
-  --provider auto --pivot zh-CN --keep "term1,term2"
+  --provider auto --mode academic --pivot auto --keep "term1;term2;Author, 2024"
 
-# Official API providers (optional, recommended for heavy workloads):
-# --provider deepl  (env: DEEPL_API_KEY)
-# --provider azure  (env: AZURE_TRANSLATOR_KEY, AZURE_TRANSLATOR_REGION)
-# --provider libre  (env: LIBRETRANSLATE_URL)
+# Reflective essays: --mode reflective --pivot auto defaults to zh-CN
 ```
 
 **CRITICAL Post-NMT Rule**:
