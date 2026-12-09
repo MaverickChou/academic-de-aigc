@@ -35,11 +35,12 @@ On a 930-word university reflection draft tested end-to-end:
 academic-de-aigc/
 ├── SKILL.md                                     # Main Agent Skill instructions
 ├── references/
-│   └── ai_patterns_and_rewriting_guide.md       # On-demand rewriting handbook
+│   ├── ai_patterns_and_rewriting_guide.md       # On-demand rewriting handbook
+│   └── human_academic_style_anchors.md          # Pre-2022 human academic style & Fact-Card guide
 ├── scripts/
-│   └── aigc_audit.py                            # Zero-dependency Python 3 CLI
+│   └── aigc_audit.py                            # Zero-dependency Python 3 CLI (v1.2.0)
 ├── tests/
-│   └── test_aigc_audit.py                       # Standard-library unittest suite
+│   └── test_aigc_audit.py                       # Standard-library unittest suite (11 tests)
 ├── .github/workflows/ci.yml                     # GitHub Actions CI (Python 3.9/3.11/3.13)
 ├── LICENSE
 └── README.md
@@ -72,10 +73,11 @@ pip install python-docx
 python scripts/aigc_audit.py audit paper.tex --mode academic
 python scripts/aigc_audit.py audit reflection.txt --mode reflective
 
-# 2. Non-AI NMT back-translation (default: auto = Google NMT -> MyMemory fallback)
+# 2. Non-AI NMT back-translation (--pivot auto: 'de' for academic, 'zh-CN' for reflective)
+# Use ';' in --keep when terms contain commas (e.g., citations or formatted numbers)
 python scripts/aigc_audit.py backtranslate revised.txt -o nmt.txt \
-  --provider auto --pivot zh-CN \
-  --keep "5W1H,Event Running Order,Order of Precedence"
+  --provider auto --mode academic --pivot auto \
+  --keep "China Post;Blau, 1964;9,445;organisational commitment"
 
 # Official DeepL Free/Pro API (recommended for stability)
 DEEPL_API_KEY="your-key:fx" python scripts/aigc_audit.py backtranslate revised.txt -o nmt.txt --provider deepl --pivot zh-CN
