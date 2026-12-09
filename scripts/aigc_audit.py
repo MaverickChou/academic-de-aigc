@@ -120,6 +120,13 @@ ABSTRACT_LLM_ESE = [
     r"\bsmoothly\b",
     r"\breliably\b",
     r"\bconstantly read the room\b",
+    r"\bin this context\b",
+    r"\bin practice, however\b",
+    r"\bprovides a (?:well-suited|compelling|ideal|unique|rich) empirical setting\b",
+    r"\brepresents more than just\b",
+    r"\bother empirical studies support\b",
+    r"\bfriction can easily arise\b",
+    r"\bmore than just a demographic control\b",
 ]
 
 CLICHE_PHRASES = [
