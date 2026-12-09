@@ -160,7 +160,15 @@ SUMMARY_CLOSERS_RE = re.compile(
     r"^(?:overall|in summary|in conclusion|taken together|collectively|thus|therefore|consequently|"
     r"moving forward|in future workplace|later in my career|for future workplace|"
     r"these findings (?:highlight|underscore|demonstrate|confirm|suggest)|"
+    r"(?:the )?(?:findings|results) (?:from|of) .{0,70}?\bwill (?:help )?(?:clarify|inform|guide|provide|offer|contribute)|"
     r"this (?:highlights|underscores|demonstrates|confirms) the (?:importance|significance|efficacy|potential))\b",
+    re.IGNORECASE,
+)
+
+# Academic infinitive-of-purpose sentence openers (frequent LLM abstract fingerprint)
+INFINITIVE_PURPOSE_OPENER_RE = re.compile(
+    r"^To (?:differentiate|examine|address|investigate|explore|test|assess|evaluate|separate|"
+    r"capture|measure|understand|determine|identify|bridge|fill|overcome)\b",
     re.IGNORECASE,
 )
 
@@ -380,6 +388,7 @@ def audit_paragraph(para: str, idx: int) -> Dict[str, Any]:
     trans_openers: List[str] = []
     gerund_openers: List[str] = []
     pivot_traps: List[str] = []
+    infinitive_openers: List[str] = []
     for s in sents:
         low = s.lstrip("\"'“([ ").lower()
         for opener in TRANSITION_OPENERS:
@@ -390,6 +399,8 @@ def audit_paragraph(para: str, idx: int) -> Dict[str, Any]:
             gerund_openers.append(s.split()[0])
         if len(s.split()) <= 8 and AI_PIVOT_TRAP_RE.search(s.strip()):
             pivot_traps.append(s.strip())
+        if INFINITIVE_PURPOSE_OPENER_RE.search(s.strip()):
+            infinitive_openers.append(" ".join(s.strip().split()[:2]))
 
     part_tails = PARTICIPIAL_TAIL_RE.findall(para)
     rule_of_three = RULE_OF_THREE_RE.findall(para)
@@ -414,6 +425,9 @@ def audit_paragraph(para: str, idx: int) -> Dict[str, Any]:
     if pivot_traps:
         score += min(18.0, len(pivot_traps) * 12.0)
         reasons.append(f"AI-humanizer pivot trap ({len(pivot_traps)})")
+    if infinitive_openers:
+        score += min(14.0, len(infinitive_openers) * 7.0)
+        reasons.append(f"Infinitive-purpose openers ({len(infinitive_openers)}): {', '.join(infinitive_openers[:3])}")
     if len(trans_openers) >= 2 or (len(sents) >= 2 and len(trans_openers) / len(sents) >= 0.35):
         score += min(20.0, len(trans_openers) * 7.0)
         reasons.append(f"Transition openers ({len(trans_openers)}/{len(sents)})")
@@ -449,6 +463,7 @@ def audit_paragraph(para: str, idx: int) -> Dict[str, Any]:
         "cliches": [c.lower() for c in cliche_hits],
         "gerund_openers": gerund_openers,
         "pivot_traps": pivot_traps,
+        "infinitive_openers": infinitive_openers,
         "transition_openers": trans_openers,
         "participial_tails": len(part_tails),
         "rule_of_three": len(rule_of_three),

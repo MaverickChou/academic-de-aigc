@@ -20,6 +20,10 @@ Surface-level fixes (removing *delve*, *tapestry*, and em-dashes, or forcing sho
 - **Purge Tier-1 Buzzwords**: *delve, tapestry, underscore, pivotal, foster, realm, testament, intricate, meticulous, multifaceted, paramount, bolster, leverage, seamless, cutting-edge, groundbreaking, comprehensive, notable, landscape, paradigm, holistic, nuanced, interplay*.
 - **Cut Glue Adverbs**: Delete sentence-initial *Furthermore, Moreover, Additionally, Consequently, Overall*. Connect sentences by repeating a specific technical noun from the previous sentence.
 - **Cut Participial Tails**: Turn `..., thereby demonstrating/enabling/highlighting X` into a finite verb or a separate sentence.
+- **Break Abstract-Template Openers & Closers** (validated on live detectors):
+  - Avoid **Infinitive-of-Purpose Openers** (`To differentiate between these two pathways, a survey will be...` -> put the subject first: `A questionnaire will be sent to ... to test both channels separately.`).
+  - Avoid **Symmetrical Theory Contrasts** (`Under X theory, ... However, under Y theory, ...` -> vary the second sentence's syntax: `Human capital theory points the other way: ...`).
+  - Avoid **Formulaic Implication Closers** (`The findings from X will help clarify Y and guide how future Z should be allocated.` -> state the concrete analytical payoff directly without `will help clarify ... and guide ...`).
 - **Keep Technical Terms Intact**: Never replace established terms (*gradient descent, heteroskedasticity, Order of Precedence*) with awkward synonyms.
 
 ### Mode B: Reflective Coursework & Essays (`--mode reflective`)

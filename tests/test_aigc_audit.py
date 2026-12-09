@@ -63,6 +63,16 @@ class TestAuditHeuristics(unittest.TestCase):
         self.assertEqual(report["ai_tells"]["em_dash_count"], 1)
         self.assertGreaterEqual(report["ai_tells"]["gerund_opener_count"], 1)
 
+    def test_detects_academic_abstract_infinitive_opener_and_implication_closer(self) -> None:
+        abstract = (
+            "To differentiate between these two pathways, a survey will be distributed to 300 employees. "
+            "The findings from this enterprise will help clarify which pathway dominates and guide future budgets."
+        )
+        report = mod.analyze_document(abstract, ".txt", mode="academic")
+        para = report["paragraphs"][0]
+        self.assertEqual(len(para["infinitive_openers"]), 1)
+        self.assertTrue(para["summary_closer"])
+
 
 class TestVerifyAndSemanticGuardrails(unittest.TestCase):
     def test_verify_cli_passes_when_intact_and_fails_on_missing_number_or_term(self) -> None:
