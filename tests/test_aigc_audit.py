@@ -183,6 +183,13 @@ class TestBacktranslateMocked(unittest.TestCase):
             res = mod.translate_text("Hello", "en", "zh-CN", provider="auto", retries=1, backoff=0.0)
             self.assertEqual(res, "Fallback OK")
 
+    def test_freeze_never_nests_placeholders_with_numeric_terms(self) -> None:
+        text = "In (Becker, 1964), 9,445 courses and 487,000 staff were funded."
+        terms = mod._parse_keep_terms("9,445; 487,000; 00")
+        frozen, mapping = mod._freeze_protected(text, terms)
+        self.assertNotIn("XTERMXTERM", frozen)
+        self.assertEqual(mod._restore_protected(frozen, mapping), text)
+
 
 if __name__ == "__main__":
     unittest.main()

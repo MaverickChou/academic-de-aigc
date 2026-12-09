@@ -858,6 +858,7 @@ def translate_text(
 
 
 def _freeze_protected(text: str, keep_terms: List[str]) -> Tuple[str, Dict[str, str]]:
+    """Single-pass non-overlapping placeholder freeze (prevents nested XTERM collisions)."""
     mapping: Dict[str, str] = {}
     counter = 0
 
@@ -868,14 +869,26 @@ def _freeze_protected(text: str, keep_terms: List[str]) -> Tuple[str, Dict[str, 
         mapping[token] = match.group(0)
         return token
 
-    out = text
-    out = re.sub(r"\\(?:cite[a-z]*|ref|eqref|autoref|cref)\*?(?:\[[^\]]*\])*\{[^}]*\}", repl, out)
-    out = re.sub(r"\$[^$\n]+\$", repl, out)
-    out = re.sub(r"\([A-Z][A-Za-z-]+(?:\s+(?:et\s+al\.|&\s+[A-Z][A-Za-z-]+|and\s+[A-Z][A-Za-z-]+))?,\s*(?:19|20)\d{2}[a-z]?\)", repl, out)
-    out = re.sub(r"\[\s*\d+(?:\s*[-–,]\s*\d+)*\s*\]", repl, out)
-    for term in sorted([t.strip() for t in keep_terms if t.strip()], key=len, reverse=True):
-        out = re.sub(re.escape(term), repl, out, flags=re.IGNORECASE)
+    patterns: List[str] = [
+        r"\\(?:cite[a-z]*|ref|eqref|autoref|cref)\*?(?:\[[^\]]*\])*\{[^}]*\}",
+        r"\$[^$\n]+\$",
+        r"\([A-Z][A-Za-z-]+(?:\s+(?:et\s+al\.|&\s+[A-Z][A-Za-z-]+|and\s+[A-Z][A-Za-z-]+))?,\s*(?:19|20)\d{2}[a-z]?\)",
+        r"\[\s*\d+(?:\s*[-–,]\s*\d+)*\s*\]",
+    ]
+    for term in sorted([t.strip() for t in keep_terms if len(t.strip()) >= 2], key=len, reverse=True):
+        patterns.append(re.escape(term))
+
+    combined = re.compile("|".join(f"(?:{p})" for p in patterns), flags=re.IGNORECASE)
+    out = combined.sub(repl, text)
     return out, mapping
+
+
+def _parse_keep_terms(raw_keep: str) -> List[str]:
+    """Parse --keep using ';' if present (for terms containing commas like 'Blau, 1964'), else ','."""
+    if not raw_keep or not raw_keep.strip():
+        return []
+    sep = ";" if ";" in raw_keep else ","
+    return [k.strip() for k in raw_keep.split(sep) if k.strip()]
 
 
 def _restore_protected(text: str, mapping: Dict[str, str]) -> str:
@@ -1202,7 +1215,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         miss_cites, _ = diff_counters(tok_orig["citations"], tok_rev["citations"])
         miss_refs, _ = diff_counters(tok_orig["refs"], tok_rev["refs"])
         miss_nums, _ = diff_counters(tok_orig["numbers"], tok_rev["numbers"])
-        keep_terms = [k.strip() for k in args.keep.split(",") if k.strip()]
+        keep_terms = _parse_keep_terms(args.keep)
 
         sem = evaluate_semantic_guardrails(
             to_prose(raw_orig, ext_orig),
@@ -1273,7 +1286,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.cmd == "backtranslate":
         pivots = [p.strip() for p in args.pivot.split(",") if p.strip()]
-        keep_terms = [k.strip() for k in args.keep.split(",") if k.strip()]
+        keep_terms = _parse_keep_terms(args.keep)
         if args.input.suffix.lower() == ".docx":
             if args.output.suffix.lower() != ".docx":
                 print("Error: when input is .docx, output must also be .docx.", file=sys.stderr)
