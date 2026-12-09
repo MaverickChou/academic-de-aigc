@@ -1,21 +1,19 @@
 #!/usr/bin/env python3
 """
-Academic De-AIGC Audit, Verification, and Provenance Scrubbing Tool (v2.0).
-Targets Turnitin AI, GPTZero (Model 5.0b+), and ZeroGPT.
-Zero third-party dependencies (Python 3 standard library only).
+Academic De-AIGC Audit, Verification, NMT Back-Translation, and Scrubbing Tool (v1.1.0).
+Core commands use Python 3 standard library only (zero required third-party dependencies).
+Optional: install `python-docx` to enable format-preserving `.docx` writeback.
 
-v2.0 Additions (Deep Neural-Detector Proxies):
-  - Gerund/Participial Sentence-Opener Addiction detector (e.g., "Working through...", "Printing...")
-  - "AI-Humanizer Pivot Trap" detector (artificial 3-7w punchy pivot sentences like "That view was too narrow.")
-  - High-Probability Abstract LLM-ese / Corporate-Academic Phrase detector
-  - Paragraph-Length Symmetry detector (flags unnaturally uniform paragraph lengths)
-  - Bow-Tie / Future-Moral Closing Repetition detector
-  - Mode flag: --mode academic (default) | reflective
+Note: The audit score is a HEURISTIC style-signal proxy (sentence rhythm, lexical patterns,
+syntactic templates, invisible characters) and is NOT an official GPTZero or Turnitin score.
 
 Subcommands:
-  audit  <file> [--mode academic|reflective] [--top N] [--json]
-  verify <original_file> <revised_file> [--mode academic|reflective] [--json]
-  scrub  <input_file> [-o <output_file>] [--ascii-punct]
+  audit         <file> [--mode academic|reflective] [--top N] [--json]
+  verify        <orig> <revised> [--mode academic|reflective] [--keep "t1,t2"] [--json]
+  backtranslate <input> -o <output> [--provider auto|google|mymemory|deepl|azure|libre]
+                [--pivot zh-CN] [--keep "t1,t2"]
+  docx-apply    <template.docx> <revised.txt> -o <output.docx>
+  scrub         <input> [-o <output>] [--ascii-punct]
 """
 
 from __future__ import annotations
@@ -23,16 +21,19 @@ from __future__ import annotations
 import argparse
 import collections
 import json
+import math
+import os
 import re
 import statistics
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -41,7 +42,7 @@ if hasattr(sys.stdout, "reconfigure"):
         pass
 
 # ---------------------------------------------------------------------------
-# Pattern Libraries (v2.0)
+# Pattern Libraries
 # ---------------------------------------------------------------------------
 
 TIER1_BUZZWORDS = [
@@ -84,7 +85,6 @@ TIER1_BUZZWORDS = [
     r"\boverarching\b",
 ]
 
-# Smooth high-probability LLM-ese that GPTZero 5.0b & ZeroGPT flag even without Tier-1 buzzwords
 ABSTRACT_LLM_ESE = [
     r"\bthrough the lens of\b",
     r"\bthe biggest shift in my thinking\b",
@@ -149,28 +149,11 @@ CLICHE_PHRASES = [
 ]
 
 TRANSITION_OPENERS = [
-    "furthermore",
-    "moreover",
-    "additionally",
-    "consequently",
-    "nevertheless",
-    "nonetheless",
-    "subsequently",
-    "ultimately",
-    "overall",
-    "in conclusion",
-    "in summary",
-    "taken together",
-    "collectively",
-    "interestingly",
-    "importantly",
-    "notably",
-    "significantly",
-    "remarkably",
-    "crucially",
-    "accordingly",
-    "hence",
-    "thus",
+    "furthermore", "moreover", "additionally", "consequently", "nevertheless",
+    "nonetheless", "subsequently", "ultimately", "overall", "in conclusion",
+    "in summary", "taken together", "collectively", "interestingly",
+    "importantly", "notably", "significantly", "remarkably", "crucially",
+    "accordingly", "hence", "thus",
 ]
 
 SUMMARY_CLOSERS_RE = re.compile(
@@ -181,7 +164,6 @@ SUMMARY_CLOSERS_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Artificial short punchy pivot sentences that LLMs generate when asked to "vary sentence length"
 AI_PIVOT_TRAP_RE = re.compile(
     r"^(?:that (?:realization|view|insight|assumption|shift|approach|lesson)\b|"
     r"the lectures? (?:corrected|changed|showed)\b|"
@@ -190,9 +172,12 @@ AI_PIVOT_TRAP_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Gerund / participial sentence opener: "Working through...", "Printing the..."
 GERUND_OPENER_RE = re.compile(r"^[A-Z][a-z]{2,}ing\b")
-GERUND_FALSE_POSITIVES = {"During", "Nothing", "Something", "Everything", "Anything", "Morning", "Evening", "Spring", "Building", "Meeting", "Seating", "Planning", "Timing", "Marketing", "Engineering"}
+GERUND_FALSE_POSITIVES = {
+    "During", "Nothing", "Something", "Everything", "Anything", "Morning",
+    "Evening", "Spring", "Building", "Meeting", "Seating", "Planning",
+    "Timing", "Marketing", "Engineering",
+}
 
 PARTICIPIAL_TAIL_RE = re.compile(
     r",\s+(?:thereby\s+)?(?:demonstrating|highlighting|underscoring|enabling|ensuring|fostering|"
@@ -206,6 +191,27 @@ RULE_OF_THREE_RE = re.compile(
     r"[a-zA-Z][a-zA-Z0-9-]{2,}(?:\s+[a-zA-Z0-9-]{2,}){0,2},\s+and\s+"
     r"[a-zA-Z][a-zA-Z0-9-]{2,}(?:\s+[a-zA-Z0-9-]{2,}){0,2}\b"
 )
+
+NEGATION_RE = re.compile(
+    r"\b(?:not|no|never|neither|nor|without|none|cannot|can't|don't|didn't|doesn't|"
+    r"won't|wouldn't|shouldn't|couldn't|isn't|aren't|wasn't|weren't|insignificant|"
+    r"non-significant|nonsignificant|unlikely|rarely|seldom|fail|fails|failed)\b",
+    re.IGNORECASE,
+)
+
+STOPWORDS = {
+    "a", "an", "the", "and", "or", "but", "if", "then", "else", "when", "while",
+    "of", "in", "on", "at", "to", "for", "from", "by", "with", "about", "as",
+    "into", "like", "through", "after", "over", "between", "out", "against",
+    "during", "before", "under", "around", "among", "is", "am", "are", "was",
+    "were", "be", "been", "being", "have", "has", "had", "do", "does", "did",
+    "will", "would", "shall", "should", "can", "could", "may", "might", "must",
+    "i", "me", "my", "we", "us", "our", "you", "your", "he", "him", "his",
+    "she", "her", "it", "its", "they", "them", "their", "this", "that", "these",
+    "those", "which", "who", "whom", "whose", "what", "where", "why", "how",
+    "so", "than", "too", "very", "just", "also", "more", "most", "much", "many",
+    "some", "any", "each", "all", "both", "such", "own", "same", "other",
+}
 
 INVISIBLE_CHARS: Dict[str, str] = {
     "\u200b": "ZERO_WIDTH_SPACE",
@@ -226,7 +232,7 @@ ABBREVIATIONS = {
 }
 
 # ---------------------------------------------------------------------------
-# File Loading & Preprocessing
+# File Loading & Format Preprocessing
 # ---------------------------------------------------------------------------
 
 def read_document(path: Path) -> Tuple[str, str]:
@@ -237,6 +243,7 @@ def read_document(path: Path) -> Tuple[str, str]:
 
 
 def extract_docx_text(path: Path) -> str:
+    """Extract paragraph text from a .docx file using only Python stdlib."""
     with zipfile.ZipFile(path, "r") as zf:
         xml_bytes = zf.read("word/document.xml")
     root = ET.fromstring(xml_bytes)
@@ -305,7 +312,6 @@ def split_paragraphs(prose: str) -> List[str]:
     blocks = re.split(r"\n\s*\n+", prose)
     result = []
     for b in blocks:
-        # Drop short heading lines inside a block (e.g., "Topic 1: ...", "What you learned...")
         lines = [ln.strip() for ln in b.splitlines() if ln.strip()]
         body_lines = [ln for ln in lines if len(ln.split()) >= 12 or ln.endswith((".", "!", "?"))]
         cleaned = re.sub(r"\s+", " ", " ".join(body_lines)).strip()
@@ -337,7 +343,7 @@ def split_sentences(text: str) -> List[str]:
 
 
 # ---------------------------------------------------------------------------
-# Core Audit Engine (v2.0)
+# Heuristic Audit Engine
 # ---------------------------------------------------------------------------
 
 def scan_invisible_chars(raw_text: str) -> Dict[str, int]:
@@ -367,17 +373,9 @@ def audit_paragraph(para: str, idx: int) -> Dict[str, Any]:
     sd_len = statistics.stdev(sent_lens) if len(sent_lens) > 1 else 0.0
     cv_len = (sd_len / mean_len) if mean_len > 0 else 0.0
 
-    buzz_hits: List[str] = []
-    for pat in TIER1_BUZZWORDS:
-        buzz_hits.extend(re.findall(pat, para, flags=re.IGNORECASE))
-
-    llm_ese_hits: List[str] = []
-    for pat in ABSTRACT_LLM_ESE:
-        llm_ese_hits.extend(re.findall(pat, para, flags=re.IGNORECASE))
-
-    cliche_hits: List[str] = []
-    for pat in CLICHE_PHRASES:
-        cliche_hits.extend(re.findall(pat, para, flags=re.IGNORECASE))
+    buzz_hits = [m for pat in TIER1_BUZZWORDS for m in re.findall(pat, para, flags=re.IGNORECASE)]
+    llm_ese_hits = [m for pat in ABSTRACT_LLM_ESE for m in re.findall(pat, para, flags=re.IGNORECASE)]
+    cliche_hits = [m for pat in CLICHE_PHRASES for m in re.findall(pat, para, flags=re.IGNORECASE)]
 
     trans_openers: List[str] = []
     gerund_openers: List[str] = []
@@ -401,7 +399,6 @@ def audit_paragraph(para: str, idx: int) -> Dict[str, Any]:
 
     score = 0.0
     reasons: List[str] = []
-
     if buzz_hits:
         score += min(30.0, len(buzz_hits) * 8.0)
         reasons.append(f"Tier-1 buzzwords ({len(buzz_hits)}): {', '.join(sorted(set(w.lower() for w in buzz_hits))[:4])}")
@@ -457,7 +454,7 @@ def audit_paragraph(para: str, idx: int) -> Dict[str, Any]:
         "rule_of_three": len(rule_of_three),
         "em_dashes": em_dashes,
         "summary_closer": summary_closer,
-        "risk_score": score,
+        "heuristic_score": score,
         "reasons": reasons,
         "excerpt": excerpt,
     }
@@ -498,10 +495,12 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
             cur_streak = 0
 
     para_reports = [audit_paragraph(p, i + 1) for i, p in enumerate(paragraphs)]
-
-    # Paragraph length symmetry check (uniform paragraph sizes = strong AI signal)
     para_wcs = [pr["word_count"] for pr in para_reports]
-    para_wc_cv = (statistics.stdev(para_wcs) / statistics.mean(para_wcs)) if len(para_wcs) >= 3 and statistics.mean(para_wcs) > 0 else 0.35
+    para_wc_cv = (
+        statistics.stdev(para_wcs) / statistics.mean(para_wcs)
+        if len(para_wcs) >= 3 and statistics.mean(para_wcs) > 0
+        else 0.35
+    )
 
     all_buzz = [w for pr in para_reports for w in pr["buzzwords"]]
     all_llm_ese = [w for pr in para_reports for w in pr["llm_ese"]]
@@ -519,7 +518,6 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
     gerund_pct = (len(all_gerunds) / total_sents * 100.0) if total_sents else 0.0
     trans_ratio = (len(all_trans) / total_sents) if total_sents else 0.0
 
-    # 1. Burstiness & Symmetry Risk (GPTZero / Turnitin)
     burst_risk = 0.0
     if total_sents >= 3:
         if sd_len < 4.5:
@@ -537,12 +535,11 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
         elif flat_ratio > 0.40:
             burst_risk += 8
         if len(para_wcs) >= 4 and para_wc_cv < 0.20:
-            burst_risk += 20  # Unnaturally uniform paragraph sizes
+            burst_risk += 20
         elif len(para_wcs) >= 4 and para_wc_cv < 0.26:
             burst_risk += 10
     burst_risk = min(100.0, burst_risk)
 
-    # 2. Lexical & Abstract LLM-ese Risk (ZeroGPT / GPTZero 5.0b)
     lex_risk = min(
         100.0,
         (len(all_buzz) / k_words) * 6.0
@@ -550,7 +547,6 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
         + (len(all_llm_ese) / k_words) * 5.5,
     )
 
-    # 3. Deep Syntactic & Template Risk (GPTZero 5.0b / Turnitin)
     summary_ratio = (total_summary_closers / len(para_reports)) if para_reports else 0.0
     struct_risk = min(
         100.0,
@@ -563,7 +559,6 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
         + summary_ratio * 35.0,
     )
 
-    # 4. Provenance Risk
     inv_total = sum(invisible.values())
     prov_risk = min(100.0, inv_total * 15.0)
 
@@ -571,18 +566,14 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
         0.25 * burst_risk + 0.35 * lex_risk + 0.35 * struct_risk + 0.05 * prov_risk,
         1,
     )
-    if overall < 20:
-        level = "LOW"
-    elif overall < 45:
-        level = "MODERATE"
-    else:
-        level = "HIGH"
+    level = "LOW" if overall < 20 else ("MODERATE" if overall < 45 else "HIGH")
 
     return {
         "mode": mode,
+        "disclaimer": "Heuristic style-signal proxy only; NOT equivalent to official GPTZero or Turnitin AI scores.",
         "summary": {
-            "overall_risk_score": overall,
-            "risk_level": level,
+            "heuristic_signal_score": overall,
+            "signal_level": level,
             "subscores": {
                 "burstiness_and_symmetry": round(burst_risk, 1),
                 "lexical_and_llm_ese": round(lex_risk, 1),
@@ -632,7 +623,7 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
 
 
 # ---------------------------------------------------------------------------
-# Academic Integrity Verification Gate
+# Integrity & Semantic Guardrails (Zero-Dependency)
 # ---------------------------------------------------------------------------
 
 def extract_protected_tokens(raw_text: str, ext: str) -> Dict[str, collections.Counter]:
@@ -670,30 +661,180 @@ def diff_counters(orig: collections.Counter, rev: collections.Counter) -> Tuple[
     return list((orig - rev).elements()), list((rev - orig).elements())
 
 
+def _content_word_counter(prose: str) -> collections.Counter:
+    tokens = re.findall(r"[a-zA-Z]{3,}", prose.lower())
+    return collections.Counter(t for t in tokens if t not in STOPWORDS)
+
+
+def _cosine_similarity(c1: collections.Counter, c2: collections.Counter) -> float:
+    if not c1 or not c2:
+        return 0.0
+    common = set(c1.keys()) & set(c2.keys())
+    dot = sum(c1[k] * c2[k] for k in common)
+    n1 = math.sqrt(sum(v * v for v in c1.values()))
+    n2 = math.sqrt(sum(v * v for v in c2.values()))
+    return round(dot / (n1 * n2), 3) if n1 and n2 else 0.0
+
+
+def evaluate_semantic_guardrails(
+    orig_prose: str,
+    rev_prose: str,
+    keep_terms: List[str],
+) -> Dict[str, Any]:
+    """
+    Zero-dependency semantic drift checks:
+    1. Negation polarity conservation (flags flipped 'not/no/insignificant' counts).
+    2. Content-word TF cosine similarity (flags heavy topic drift).
+    3. Length drift ratio (flags over-deletion or hallucinated padding).
+    4. Mandatory presence of --keep domain terms.
+    """
+    orig_negs = NEGATION_RE.findall(orig_prose)
+    rev_negs = NEGATION_RE.findall(rev_prose)
+    neg_delta = abs(len(orig_negs) - len(rev_negs))
+
+    c_orig = _content_word_counter(orig_prose)
+    c_rev = _content_word_counter(rev_prose)
+    lexical_cosine = _cosine_similarity(c_orig, c_rev)
+
+    w_orig = max(len(orig_prose.split()), 1)
+    w_rev = len(rev_prose.split())
+    length_drift_pct = round(abs(w_rev - w_orig) / w_orig * 100.0, 1)
+
+    missing_terms = [
+        t for t in keep_terms
+        if t.strip() and not re.search(re.escape(t.strip()), rev_prose, flags=re.IGNORECASE)
+    ]
+
+    warnings: List[str] = []
+    if neg_delta >= max(2, int(len(orig_negs) * 0.4)):
+        warnings.append(f"Negation polarity shift: orig={len(orig_negs)} vs rev={len(rev_negs)} (check for flipped claims)")
+    if lexical_cosine < 0.45:
+        warnings.append(f"Low content-word similarity ({lexical_cosine} < 0.45): review for meaning drift")
+    if length_drift_pct > 35.0:
+        warnings.append(f"High word-count drift ({length_drift_pct}% > 35%): orig={w_orig}w vs rev={w_rev}w")
+    if missing_terms:
+        warnings.append(f"Missing protected --keep terms: {missing_terms}")
+
+    return {
+        "negation_counts": [len(orig_negs), len(rev_negs)],
+        "lexical_cosine": lexical_cosine,
+        "length_drift_pct": length_drift_pct,
+        "missing_keep_terms": missing_terms,
+        "warnings": warnings,
+    }
+
+
 # ---------------------------------------------------------------------------
-# Non-AI NMT Back-Translation Engine (EN -> Pivot -> EN)
+# Pluggable Non-AI NMT Back-Translation Engine
 # ---------------------------------------------------------------------------
 
-def _google_nmt_translate(text: str, src: str, dst: str, timeout: int = 12) -> str:
-    """Call Google's non-LLM NMT endpoint via stdlib urllib (zero API key)."""
-    if not text.strip():
-        return text
-    params = urllib.parse.urlencode({
-        "client": "gtx",
-        "sl": src,
-        "tl": dst,
-        "dt": "t",
-        "q": text,
-    })
-    url = f"https://translate.googleapis.com/translate_a/single?{params}"
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+def _http_json(url: str, data: Optional[bytes] = None, headers: Optional[Dict[str, str]] = None, timeout: int = 15) -> Any:
+    req = urllib.request.Request(url, data=data, headers=headers or {"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _translate_google(text: str, src: str, dst: str) -> str:
+    params = urllib.parse.urlencode({"client": "gtx", "sl": src, "tl": dst, "dt": "t", "q": text})
+    data = _http_json(f"https://translate.googleapis.com/translate_a/single?{params}")
     return "".join(seg[0] for seg in data[0] if seg and seg[0])
 
 
+def _translate_mymemory(text: str, src: str, dst: str) -> str:
+    # MyMemory expects ISO codes like en|zh-CN
+    params = urllib.parse.urlencode({"q": text, "langpair": f"{src}|{dst}"})
+    data = _http_json(f"https://api.mymemory.translated.net/get?{params}")
+    if data.get("responseStatus") != 200:
+        raise RuntimeError(f"MyMemory error: {data.get('responseDetails')}")
+    return data["responseData"]["translatedText"]
+
+
+def _translate_deepl(text: str, src: str, dst: str) -> str:
+    api_key = os.environ.get("DEEPL_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("DEEPL_API_KEY environment variable is required for --provider deepl.")
+    host = "api-free.deepl.com" if api_key.endswith(":fx") else "api.deepl.com"
+    lang_map = {"zh-cn": "ZH", "zh-hans": "ZH", "zh": "ZH", "en": "EN", "de": "DE", "ja": "JA", "fr": "FR"}
+    src_code = lang_map.get(src.lower(), src.upper())
+    dst_code = lang_map.get(dst.lower(), dst.upper())
+    payload = urllib.parse.urlencode({"text": text, "source_lang": src_code, "target_lang": dst_code}).encode("utf-8")
+    data = _http_json(
+        f"https://{host}/v2/translate",
+        data=payload,
+        headers={"Authorization": f"DeepL-Auth-Key {api_key}", "Content-Type": "application/x-www-form-urlencoded"},
+    )
+    return data["translations"][0]["text"]
+
+
+def _translate_azure(text: str, src: str, dst: str) -> str:
+    key = os.environ.get("AZURE_TRANSLATOR_KEY", "").strip()
+    region = os.environ.get("AZURE_TRANSLATOR_REGION", "global").strip()
+    if not key:
+        raise RuntimeError("AZURE_TRANSLATOR_KEY environment variable is required for --provider azure.")
+    dst_code = "zh-Hans" if dst.lower() in ("zh-cn", "zh") else dst
+    src_code = "zh-Hans" if src.lower() in ("zh-cn", "zh") else src
+    url = f"https://api.cognitive.microsofttranslator.com/translate?api-version=3.0&from={src_code}&to={dst_code}"
+    body = json.dumps([{"Text": text}]).encode("utf-8")
+    data = _http_json(
+        url,
+        data=body,
+        headers={
+            "Ocp-Apim-Subscription-Key": key,
+            "Ocp-Apim-Subscription-Region": region,
+            "Content-Type": "application/json",
+        },
+    )
+    return data[0]["translations"][0]["text"]
+
+
+def _translate_libre(text: str, src: str, dst: str) -> str:
+    base_url = os.environ.get("LIBRETRANSLATE_URL", "http://localhost:5000/translate").strip()
+    api_key = os.environ.get("LIBRETRANSLATE_API_KEY", "").strip()
+    dst_code = "zh" if dst.lower().startswith("zh") else dst.lower()
+    src_code = "zh" if src.lower().startswith("zh") else src.lower()
+    payload: Dict[str, Any] = {"q": text, "source": src_code, "target": dst_code, "format": "text"}
+    if api_key:
+        payload["api_key"] = api_key
+    data = _http_json(base_url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
+    return data["translatedText"]
+
+
+PROVIDERS = {
+    "google": _translate_google,
+    "mymemory": _translate_mymemory,
+    "deepl": _translate_deepl,
+    "azure": _translate_azure,
+    "libre": _translate_libre,
+}
+
+
+def translate_text(
+    text: str,
+    src: str,
+    dst: str,
+    provider: str = "auto",
+    retries: int = 3,
+    backoff: float = 0.8,
+) -> str:
+    """Translate text with exponential backoff retry and automatic fallback in 'auto' mode."""
+    if not text.strip():
+        return text
+
+    chain = ["google", "mymemory"] if provider == "auto" else [provider]
+    last_err: Optional[Exception] = None
+    for prov in chain:
+        fn = PROVIDERS[prov]
+        for attempt in range(retries):
+            try:
+                return fn(text, src, dst)
+            except Exception as exc:
+                last_err = exc
+                if attempt < retries - 1:
+                    time.sleep(backoff * (2 ** attempt))
+    raise RuntimeError(f"All NMT providers failed ({chain}): {last_err}")
+
+
 def _freeze_protected(text: str, keep_terms: List[str]) -> Tuple[str, Dict[str, str]]:
-    """Replace citations, inline math, and user-specified terms with NMT-safe tokens."""
     mapping: Dict[str, str] = {}
     counter = 0
 
@@ -705,63 +846,199 @@ def _freeze_protected(text: str, keep_terms: List[str]) -> Tuple[str, Dict[str, 
         return token
 
     out = text
-    # 1. LaTeX citations, refs, inline math
     out = re.sub(r"\\(?:cite[a-z]*|ref|eqref|autoref|cref)\*?(?:\[[^\]]*\])*\{[^}]*\}", repl, out)
     out = re.sub(r"\$[^$\n]+\$", repl, out)
-    # 2. Author-year and bracket citations
     out = re.sub(r"\([A-Z][A-Za-z-]+(?:\s+(?:et\s+al\.|&\s+[A-Z][A-Za-z-]+|and\s+[A-Z][A-Za-z-]+))?,\s*(?:19|20)\d{2}[a-z]?\)", repl, out)
     out = re.sub(r"\[\s*\d+(?:\s*[-–,]\s*\d+)*\s*\]", repl, out)
-    # 3. User-specified domain terms (longest first to avoid partial overlap)
     for term in sorted([t.strip() for t in keep_terms if t.strip()], key=len, reverse=True):
         out = re.sub(re.escape(term), repl, out, flags=re.IGNORECASE)
-
     return out, mapping
 
 
 def _restore_protected(text: str, mapping: Dict[str, str]) -> str:
     out = text
     for token, original in mapping.items():
-        # Handle occasional spaces NMT inserts around tokens or case drift
         out = re.sub(rf"\b{re.escape(token)}\b", lambda _m, o=original: o, out, flags=re.IGNORECASE)
     return out
+
+
+def _is_translatable_prose(line: str) -> bool:
+    s = line.strip()
+    if not s or s.startswith(("#", "\\", "%", "```")):
+        return False
+    if len(s.split()) < 10 and not s.endswith((".", "!", "?")):
+        return False
+    return True
+
+
+def backtranslate_paragraphs(
+    lines: List[str],
+    pivots: List[str],
+    keep_terms: List[str],
+    provider: str = "auto",
+    delay_sec: float = 0.2,
+    max_batch_chars: int = 1200,
+) -> List[str]:
+    """
+    Back-translate a list of lines/paragraphs in batches to minimize HTTP calls,
+    automatically falling back to per-line translation if batch alignment shifts.
+    """
+    out_lines = list(lines)
+    prose_indices = [i for i, ln in enumerate(lines) if _is_translatable_prose(ln)]
+
+    # Group prose indices into batches <= max_batch_chars
+    batches: List[List[int]] = []
+    cur_batch: List[int] = []
+    cur_chars = 0
+    for idx in prose_indices:
+        ln_len = len(lines[idx])
+        if cur_batch and cur_chars + ln_len > max_batch_chars:
+            batches.append(cur_batch)
+            cur_batch = [idx]
+            cur_chars = ln_len
+        else:
+            cur_batch.append(idx)
+            cur_chars += ln_len
+    if cur_batch:
+        batches.append(cur_batch)
+
+    sentinel = "\n\n<<<SEP>>>\n\n"
+
+    for batch in batches:
+        frozen_items: List[Tuple[int, str, Dict[str, str]]] = []
+        for idx in batch:
+            f_text, mapping = _freeze_protected(lines[idx].strip(), keep_terms)
+            frozen_items.append((idx, f_text, mapping))
+
+        # Attempt batched translation
+        joined = sentinel.join(item[1] for item in frozen_items)
+        batch_ok = True
+        translated_parts: List[str] = []
+        if len(frozen_items) > 1 and provider != "mymemory":
+            try:
+                cur = joined
+                for pivot in pivots:
+                    mid = translate_text(cur, "en", pivot, provider=provider)
+                    if delay_sec > 0:
+                        time.sleep(delay_sec)
+                    cur = translate_text(mid, pivot, "en", provider=provider)
+                    if delay_sec > 0:
+                        time.sleep(delay_sec)
+                parts = [p.strip() for p in re.split(r"\s*<<<\s*SEP\s*>>>\s*", cur)]
+                if len(parts) == len(frozen_items):
+                    translated_parts = parts
+                else:
+                    batch_ok = False
+            except Exception:
+                batch_ok = False
+        else:
+            batch_ok = False
+
+        if batch_ok:
+            for (idx, _f, mapping), t_part in zip(frozen_items, translated_parts):
+                restored = _restore_protected(t_part, mapping)
+                out_lines[idx] = re.sub(r"\s+([,.;:!?])", r"\1", restored)
+        else:
+            # Safe per-paragraph fallback
+            for idx, f_text, mapping in frozen_items:
+                cur = f_text
+                for pivot in pivots:
+                    mid = translate_text(cur, "en", pivot, provider=provider)
+                    if delay_sec > 0:
+                        time.sleep(delay_sec)
+                    cur = translate_text(mid, pivot, "en", provider=provider)
+                    if delay_sec > 0:
+                        time.sleep(delay_sec)
+                restored = _restore_protected(cur, mapping)
+                out_lines[idx] = re.sub(r"\s+([,.;:!?])", r"\1", restored)
+
+    return out_lines
 
 
 def backtranslate_document(
     raw_text: str,
     pivots: List[str],
     keep_terms: List[str],
-    delay_sec: float = 0.25,
+    provider: str = "auto",
+    delay_sec: float = 0.2,
 ) -> str:
-    """
-    Back-translate prose lines/paragraphs via non-AI NMT (EN -> pivot -> EN)
-    while preserving headings, blank lines, citations, and protected terms.
-    """
-    out_lines: List[str] = []
-    for line in raw_text.splitlines():
-        stripped = line.strip()
-        # Preserve blank lines, markdown/LaTeX headers, and short prompt headings untouched
-        if (
-            not stripped
-            or stripped.startswith(("#", "\\", "%", "```"))
-            or (len(stripped.split()) < 10 and not stripped.endswith((".", "!", "?")))
-        ):
-            out_lines.append(line)
-            continue
-
-        frozen, mapping = _freeze_protected(stripped, keep_terms)
-        current = frozen
-        for pivot in pivots:
-            mid = _google_nmt_translate(current, "en", pivot)
-            if delay_sec > 0:
-                time.sleep(delay_sec)
-            current = _google_nmt_translate(mid, pivot, "en")
-            if delay_sec > 0:
-                time.sleep(delay_sec)
-        restored = _restore_protected(current, mapping)
-        # Clean minor NMT spacing artifacts before punctuation
-        restored = re.sub(r"\s+([,.;:!?])", r"\1", restored)
-        out_lines.append(restored)
+    lines = raw_text.splitlines()
+    out_lines = backtranslate_paragraphs(lines, pivots=pivots, keep_terms=keep_terms, provider=provider, delay_sec=delay_sec)
     return "\n".join(out_lines) + ("\n" if raw_text.endswith("\n") else "")
+
+
+# ---------------------------------------------------------------------------
+# Format-Preserving DOCX Support (Optional python-docx)
+# ---------------------------------------------------------------------------
+
+def _require_python_docx() -> Any:
+    try:
+        import docx  # type: ignore
+        return docx
+    except ImportError:
+        raise RuntimeError(
+            "Format-preserving .docx writeback requires the optional 'python-docx' package. "
+            "Install it via: pip install python-docx"
+        )
+
+
+def _replace_paragraph_preserving_style(paragraph: Any, new_text: str) -> None:
+    """Replace paragraph text while preserving the primary run's font styling."""
+    if not paragraph.runs:
+        paragraph.text = new_text
+        return
+    paragraph.runs[0].text = new_text
+    for run in paragraph.runs[1:]:
+        run.text = ""
+
+
+def backtranslate_docx(
+    input_path: Path,
+    output_path: Path,
+    pivots: List[str],
+    keep_terms: List[str],
+    provider: str = "auto",
+) -> int:
+    docx = _require_python_docx()
+    doc = docx.Document(str(input_path))
+    target_paras = []
+    for p in doc.paragraphs:
+        style_name = (p.style.name or "").lower() if p.style else ""
+        if "heading" in style_name or "title" in style_name or "toc" in style_name:
+            continue
+        if _is_translatable_prose(p.text):
+            target_paras.append(p)
+
+    texts = [p.text for p in target_paras]
+    translated = backtranslate_paragraphs(texts, pivots=pivots, keep_terms=keep_terms, provider=provider)
+    for p, new_txt in zip(target_paras, translated):
+        _replace_paragraph_preserving_style(p, new_txt)
+    doc.save(str(output_path))
+    return len(target_paras)
+
+
+def apply_text_to_docx(template_docx: Path, revised_text_path: Path, output_docx: Path) -> Tuple[int, int]:
+    """Write revised plain-text paragraphs back into a formatted .docx template."""
+    docx = _require_python_docx()
+    doc = docx.Document(str(template_docx))
+    revised_blocks = [
+        re.sub(r"\s+", " ", blk).strip()
+        for blk in re.split(r"\n\s*\n+", revised_text_path.read_text(encoding="utf-8", errors="replace"))
+        if blk.strip()
+    ]
+    body_paras = [
+        p for p in doc.paragraphs
+        if p.text.strip()
+        and "heading" not in ((p.style.name or "").lower() if p.style else "")
+        and "title" not in ((p.style.name or "").lower() if p.style else "")
+        and _is_translatable_prose(p.text)
+    ]
+    replaced = 0
+    for p, new_txt in zip(body_paras, revised_blocks):
+        _replace_paragraph_preserving_style(p, new_txt)
+        replaced += 1
+    doc.save(str(output_docx))
+    return replaced, len(body_paras)
 
 
 # ---------------------------------------------------------------------------
@@ -798,11 +1075,11 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
     s = report["summary"]
     b = report["burstiness"]
     t = report["ai_tells"]
-    p = report["provenance"]
 
-    print("=" * 76)
-    print(f"ACADEMIC DE-AIGC AUDIT v2.0 ({report['mode'].upper()})  |  RISK: {s['overall_risk_score']}/100 ({s['risk_level']})")
-    print("=" * 76)
+    print("=" * 78)
+    print(f"ACADEMIC DE-AIGC STYLE AUDIT v1.1 ({report['mode'].upper()}) | HEURISTIC SIGNAL: {s['heuristic_signal_score']}/100 ({s['signal_level']})")
+    print("Note: Heuristic style proxy only -- NOT an official GPTZero or Turnitin score.")
+    print("=" * 78)
     print(f"Scope      : {s['total_paragraphs']} paragraphs | {s['total_sentences']} sentences | {s['total_words']} words")
     sub = s["subscores"]
     print(
@@ -811,8 +1088,8 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
         f"DeepSyntax={sub['deep_syntax_and_templates']} | "
         f"Provenance={sub['provenance_invisible']}"
     )
-    print("-" * 76)
-    print("[1] Burstiness & Paragraph Symmetry (GPTZero 5.0b / Turnitin)")
+    print("-" * 78)
+    print("[1] Burstiness & Paragraph Symmetry")
     print(
         f"    Sent Mean={b['mean_sentence_len']}w | SD={b['sd_sentence_len']}w (>=7.0) | "
         f"CV={b['cv_sentence_len']} (>=0.35) | ParaLen CV={b['para_length_cv']} (>=0.25)"
@@ -822,8 +1099,8 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
         f"Flat(16-25w)={b['flat_zone_16_25w_pct']}% (<40%) | "
         f"Short(<=12w)={b['short_le_12w_pct']}% | Long(>=26w)={b['long_ge_26w_pct']}%"
     )
-    print("-" * 76)
-    print("[2] Deep AI-Tell Signals (GPTZero 5.0b / ZeroGPT / Turnitin)")
+    print("-" * 78)
+    print("[2] Deep Style & Template Signals")
     print(f"    Tier-1 Buzzwords      : {t['tier1_buzzword_count']}  "
           + (", ".join(f"{w}({c})" for w, c in t["tier1_buzzwords_top"][:5]) if t["tier1_buzzwords_top"] else "(clean)"))
     print(f"    Abstract LLM-ese      : {t['abstract_llm_ese_count']}  "
@@ -834,55 +1111,51 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
     print(f"    Transition Openers    : {t['transition_opener_count']} ({t['transition_opener_pct']}%)")
     print(f"    Participial Tails     : {t['participial_tail_count']} | Rule-of-Three: {t['rule_of_three_count']} | Em-Dashes: {t['em_dash_count']}")
     print(f"    Summary/Future Closers: {t['summary_closer_paragraphs']}/{s['total_paragraphs']}")
-    print("-" * 76)
-    print(f"[3] Top {top_n} Highest-Risk Paragraphs")
-    ranked = sorted(report["paragraphs"], key=lambda x: x["risk_score"], reverse=True)[:top_n]
+    print("-" * 78)
+    print(f"[3] Top {top_n} Highest-Signal Paragraphs")
+    ranked = sorted(report["paragraphs"], key=lambda x: x["heuristic_score"], reverse=True)[:top_n]
     for pr in ranked:
-        print(f"    P{pr['index']:02d} [Score {pr['risk_score']:4.1f} | {pr['word_count']}w, {pr['sentence_count']}s, SD={pr['sd_sent_len']}] \"{pr['excerpt']}\"")
+        print(f"    P{pr['index']:02d} [Score {pr['heuristic_score']:4.1f} | {pr['word_count']}w, {pr['sentence_count']}s, SD={pr['sd_sent_len']}] \"{pr['excerpt']}\"")
         if pr["reasons"]:
             print(f"        -> {'; '.join(pr['reasons'])}")
-    print("=" * 76)
+    print("=" * 78)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Academic De-AIGC Audit v2.0")
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Academic De-AIGC Toolkit v1.1.0")
     subparsers = parser.add_subparsers(dest="cmd", required=True)
 
-    p_audit = subparsers.add_parser("audit")
+    p_audit = subparsers.add_parser("audit", help="Run heuristic style-signal audit.")
     p_audit.add_argument("file", type=Path)
     p_audit.add_argument("--mode", choices=["academic", "reflective"], default="academic")
     p_audit.add_argument("--top", type=int, default=5)
     p_audit.add_argument("--json", action="store_true")
 
-    p_verify = subparsers.add_parser("verify")
+    p_verify = subparsers.add_parser("verify", help="Verify data, citations, and semantic guardrails.")
     p_verify.add_argument("original", type=Path)
     p_verify.add_argument("revised", type=Path)
     p_verify.add_argument("--mode", choices=["academic", "reflective"], default="academic")
+    p_verify.add_argument("--keep", default="", help="Comma-separated mandatory domain terms")
     p_verify.add_argument("--json", action="store_true")
 
-    p_scrub = subparsers.add_parser("scrub")
+    p_scrub = subparsers.add_parser("scrub", help="Remove invisible Unicode / zero-width characters.")
     p_scrub.add_argument("input", type=Path)
     p_scrub.add_argument("-o", "--output", type=Path)
     p_scrub.add_argument("--ascii-punct", action="store_true")
 
-    p_bt = subparsers.add_parser(
-        "backtranslate",
-        help="Non-AI NMT back-translation (EN -> pivot -> EN) to break LLM token probability.",
-    )
-    p_bt.add_argument("input", type=Path, help="Input .txt / .md / .tex file")
+    p_bt = subparsers.add_parser("backtranslate", help="Non-AI NMT back-translation (EN -> pivot -> EN).")
+    p_bt.add_argument("input", type=Path, help="Input .txt / .md / .tex / .docx file")
     p_bt.add_argument("-o", "--output", type=Path, required=True, help="Output file path")
-    p_bt.add_argument(
-        "--pivot",
-        default="zh-CN",
-        help="Pivot language(s), comma-separated (e.g., zh-CN, de, ja, fr). Default: zh-CN",
-    )
-    p_bt.add_argument(
-        "--keep",
-        default="",
-        help="Comma-separated domain terms to freeze during translation (e.g., '5W1H,Order of Precedence')",
-    )
+    p_bt.add_argument("--provider", choices=["auto", "google", "mymemory", "deepl", "azure", "libre"], default="auto")
+    p_bt.add_argument("--pivot", default="zh-CN", help="Pivot language(s), comma-separated (default: zh-CN)")
+    p_bt.add_argument("--keep", default="", help="Comma-separated domain terms to freeze")
 
-    args = parser.parse_args()
+    p_docx = subparsers.add_parser("docx-apply", help="Write revised plain-text paragraphs back into a .docx template.")
+    p_docx.add_argument("template", type=Path, help="Original formatted .docx file")
+    p_docx.add_argument("revised_txt", type=Path, help="Revised plain-text file (blank-line separated paragraphs)")
+    p_docx.add_argument("-o", "--output", type=Path, required=True, help="Output .docx path")
+
+    args = parser.parse_args(argv)
 
     if args.cmd == "audit":
         raw, ext = read_document(args.file)
@@ -904,10 +1177,22 @@ def main() -> int:
         miss_cites, _ = diff_counters(tok_orig["citations"], tok_rev["citations"])
         miss_refs, _ = diff_counters(tok_orig["refs"], tok_rev["refs"])
         miss_nums, _ = diff_counters(tok_orig["numbers"], tok_rev["numbers"])
-        integrity_ok = (len(miss_cites) == 0 and len(miss_refs) == 0 and len(miss_nums) == 0)
+        keep_terms = [k.strip() for k in args.keep.split(",") if k.strip()]
+
+        sem = evaluate_semantic_guardrails(
+            to_prose(raw_orig, ext_orig),
+            to_prose(raw_rev, ext_rev),
+            keep_terms=keep_terms,
+        )
+        integrity_ok = (
+            len(miss_cites) == 0
+            and len(miss_refs) == 0
+            and len(miss_nums) == 0
+            and len(sem["missing_keep_terms"]) == 0
+        )
 
         d = {
-            "risk_score": [rep_orig["summary"]["overall_risk_score"], rep_rev["summary"]["overall_risk_score"]],
+            "heuristic_score": [rep_orig["summary"]["heuristic_signal_score"], rep_rev["summary"]["heuristic_signal_score"]],
             "sd_sent": [rep_orig["burstiness"]["sd_sentence_len"], rep_rev["burstiness"]["sd_sentence_len"]],
             "cv_sent": [rep_orig["burstiness"]["cv_sentence_len"], rep_rev["burstiness"]["cv_sentence_len"]],
             "para_cv": [rep_orig["burstiness"]["para_length_cv"], rep_rev["burstiness"]["para_length_cv"]],
@@ -917,22 +1202,37 @@ def main() -> int:
             "rule3": [rep_orig["ai_tells"]["rule_of_three_count"], rep_rev["ai_tells"]["rule_of_three_count"]],
             "em_dashes": [rep_orig["ai_tells"]["em_dash_count"], rep_rev["ai_tells"]["em_dash_count"]],
         }
+        payload = {
+            "integrity_passed": integrity_ok,
+            "missing": {
+                "citations": miss_cites,
+                "refs": miss_refs,
+                "numbers": miss_nums,
+                "keep_terms": sem["missing_keep_terms"],
+            },
+            "semantic_guardrails": sem,
+            "delta": d,
+        }
         if args.json:
-            print(json.dumps({"integrity_passed": integrity_ok, "missing": {"citations": miss_cites, "refs": miss_refs, "numbers": miss_nums}, "delta": d}, indent=2))
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
-            print("=" * 76)
-            print(f"VERIFICATION GATE v2.0  |  INTEGRITY: {'PASS' if integrity_ok else 'FAIL'}")
-            print("=" * 76)
-            print(f"  Overall Risk Score  : {d['risk_score'][0]:>5} -> {d['risk_score'][1]:<5}")
+            print("=" * 78)
+            print(f"VERIFICATION GATE v1.1  |  INTEGRITY: {'PASS' if integrity_ok else 'FAIL'}")
+            print("=" * 78)
+            print(f"  Heuristic Score     : {d['heuristic_score'][0]:>5} -> {d['heuristic_score'][1]:<5} (proxy only)")
             print(f"  Sentence SD / CV    : {d['sd_sent'][0]:>4} / {d['cv_sent'][0]:<5} -> {d['sd_sent'][1]:>4} / {d['cv_sent'][1]:<5}")
             print(f"  Para Length CV      : {d['para_cv'][0]:>5} -> {d['para_cv'][1]:<5} (target >=0.25)")
             print(f"  Abstract LLM-ese    : {d['llm_ese'][0]:>5} -> {d['llm_ese'][1]:<5}")
             print(f"  Gerund Openers %    : {d['gerund_pct'][0]:>4}% -> {d['gerund_pct'][1]:<4}% (target <8%)")
             print(f"  AI-Pivot Traps      : {d['pivot_traps'][0]:>5} -> {d['pivot_traps'][1]:<5}")
             print(f"  Rule-of-Three / —   : {d['rule3'][0]} / {d['em_dashes'][0]} -> {d['rule3'][1]} / {d['em_dashes'][1]}")
-            print("-" * 76)
-            print(f"  Missing Citations={len(miss_cites)} | Refs={len(miss_refs)} | Numbers={len(miss_nums)}")
-            print("=" * 76)
+            print("-" * 78)
+            print(f"  Data Integrity      : Missing Citations={len(miss_cites)} | Refs={len(miss_refs)} | Numbers={len(miss_nums)} | KeepTerms={len(sem['missing_keep_terms'])}")
+            print(f"  Semantic Guardrails : Negations={sem['negation_counts'][0]}->{sem['negation_counts'][1]} | LexicalCosine={sem['lexical_cosine']} | LengthDrift={sem['length_drift_pct']}%")
+            if sem["warnings"]:
+                for w in sem["warnings"]:
+                    print(f"  [WARN] {w}")
+            print("=" * 78)
         return 0 if integrity_ok else 2
 
     if args.cmd == "scrub":
@@ -947,16 +1247,25 @@ def main() -> int:
         return 0
 
     if args.cmd == "backtranslate":
-        if args.input.suffix.lower() == ".docx":
-            print("Error: backtranslate operates on plain text, Markdown, or LaTeX files.", file=sys.stderr)
-            return 1
-        raw = args.input.read_text(encoding="utf-8", errors="replace")
         pivots = [p.strip() for p in args.pivot.split(",") if p.strip()]
         keep_terms = [k.strip() for k in args.keep.split(",") if k.strip()]
-        print(f"Running non-AI NMT back-translation (EN -> {' -> '.join(pivots)} -> EN)...")
-        translated = backtranslate_document(raw, pivots=pivots, keep_terms=keep_terms)
+        if args.input.suffix.lower() == ".docx":
+            if args.output.suffix.lower() != ".docx":
+                print("Error: when input is .docx, output must also be .docx.", file=sys.stderr)
+                return 1
+            count = backtranslate_docx(args.input, args.output, pivots=pivots, keep_terms=keep_terms, provider=args.provider)
+            print(f"Back-translated {count} DOCX paragraphs -> {args.output} (provider={args.provider})")
+            return 0
+        raw = args.input.read_text(encoding="utf-8", errors="replace")
+        print(f"Running non-AI NMT back-translation (provider={args.provider}, EN -> {' -> '.join(pivots)} -> EN)...")
+        translated = backtranslate_document(raw, pivots=pivots, keep_terms=keep_terms, provider=args.provider)
         args.output.write_text(translated, encoding="utf-8")
         print(f"Back-translated -> {args.output} (protected {len(keep_terms)} custom terms)")
+        return 0
+
+    if args.cmd == "docx-apply":
+        replaced, total = apply_text_to_docx(args.template, args.revised_txt, args.output)
+        print(f"Applied {replaced}/{total} body paragraphs -> {args.output}")
         return 0
 
     return 0
