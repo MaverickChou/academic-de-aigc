@@ -72,6 +72,7 @@ class TestAuditHeuristics(unittest.TestCase):
         para = report["paragraphs"][0]
         self.assertEqual(len(para["infinitive_openers"]), 1)
         self.assertTrue(para["summary_closer"])
+        self.assertIn("Paraphraser Shield", report["short_text_warning"])
 
 
 class TestVerifyAndSemanticGuardrails(unittest.TestCase):

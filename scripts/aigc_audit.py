@@ -583,9 +583,17 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
     )
     level = "LOW" if overall < 20 else ("MODERATE" if overall < 45 else "HIGH")
 
+    short_text_warning = (
+        "Short text (<300 words): avoid isolated NMT back-translation (may trigger GPTZero 5.0b "
+        "Paraphraser Shield); prefer minimal-edit human drafting or evaluate inside full manuscript."
+        if total_words < 300
+        else ""
+    )
+
     return {
         "mode": mode,
         "disclaimer": "Heuristic style-signal proxy only; NOT equivalent to official GPTZero or Turnitin AI scores.",
+        "short_text_warning": short_text_warning,
         "summary": {
             "heuristic_signal_score": overall,
             "signal_level": level,
@@ -1096,6 +1104,8 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
     print("Note: Heuristic style proxy only -- NOT an official GPTZero or Turnitin score.")
     print("=" * 78)
     print(f"Scope      : {s['total_paragraphs']} paragraphs | {s['total_sentences']} sentences | {s['total_words']} words")
+    if report.get("short_text_warning"):
+        print(f"[ADVISORY] {report['short_text_warning']}")
     sub = s["subscores"]
     print(
         f"Sub-Scores : Burstiness/Sym={sub['burstiness_and_symmetry']} | "

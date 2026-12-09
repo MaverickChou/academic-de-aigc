@@ -100,8 +100,11 @@ python -m unittest discover -s tests -v
 
 ---
 
-## Limitations & Disclaimer
+## Limitations & Technical Background
 
+- **GPTZero 5.0 Architecture ([arXiv:2602.13042](https://arxiv.org/abs/2602.13042))**: Modern detectors like GPTZero Model 5.0b use a hierarchical multi-task transformer (`Human`, `Mixed`, `Pure AI`, `AI-Polished`, `AI-Paraphrased`) hardened via multi-tiered automated red teaming (**Paraphraser Shield**). Consequently:
+  - **Long-form documents (`>= 500` words)** benefit strongly from our full 5-stage pipeline (including non-AI NMT back-translation).
+  - **Short, jargon-dense abstracts (`< 300` words)** are prone to short-text false positives and `Possible AI Paraphrasing` flags if run through NMT; evaluate them inside the full manuscript and prefer minimal-edit human drafting.
 - **Heuristic Proxy Score Only**: The `audit` command computes a rule-based **Heuristic Style-Signal Score**, which is a diagnostic proxy — **not** an official GPTZero, Turnitin, or ZeroGPT AI percentage.
 - **Unauthenticated NMT Endpoints**: The default `auto` provider uses public NMT endpoints that may rate-limit under heavy batch loads. For production or long theses, set `DEEPL_API_KEY`, `AZURE_TRANSLATOR_KEY`, or self-hosted `LIBRETRANSLATE_URL`.
 - **Semantic Verification Scope**: `verify` guards against dropped numbers, citations, protected terms, negation polarity flips, and large lexical/length drift, but human domain review is still required before submission.

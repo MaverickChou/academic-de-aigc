@@ -23,6 +23,17 @@ This skill targets **GPTZero (Model 5.0b+)** and **Turnitin AI**.
    - **`reflective` mode** (course reflections, learning journals, personal essays): Grounded first-person student voice; avoid corporate-consulting jargon and overly polished symmetry.
 4. **Protected Sections**: Do not rewrite verbatim quotes, equations, tables, code blocks, or bibliography entries.
 
+## Length & Genre Routing (Based on GPTZero 5.0 / arXiv:2602.13042)
+
+GPTZero Model 5.0b uses a hierarchical multi-task classifier (`Human`, `Mixed`, `Pure AI`, `AI-Polished`, `AI-Paraphrased`) trained with multi-tiered automated red teaming (**Paraphraser Shield**). Route your workflow by document length:
+
+- **Short Abstracts / Dense Academic Paragraphs (`< 300` words)**:
+  - **Do NOT default to NMT back-translation**: short, jargon-dense abstracts leave too little statistical baseline, and minor NMT phrasing artifacts can trigger `Possible AI Paraphrasing`.
+  - Use **Strategy A (Minimal-Edit)** on human notes, or write clean, direct academic prose without LLM rhetorical symmetry (`The reading taken here is different:`, `To differentiate...`, `..., providing practical evidence...`), and evaluate inside the **full manuscript context** rather than in isolation.
+- **Long-Form Coursework, Reflections & Paper Bodies (`>= 500` words)**:
+  - Run the full 5-stage workflow below, including **non-AI NMT back-translation** (Stage 3) and **Surgical Re-NMT** for any remaining flagged sentences.
+- **Anti-`AI-Polished` Rule**: Never "upgrade" grammatically valid human sentences into slicker academic prose — Model 5.0b explicitly flags over-polished text as `AI-Polished`.
+
 ## Five-Stage Workflow
 
 ### Stage 1: Baseline Heuristic Audit
