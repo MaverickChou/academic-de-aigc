@@ -52,6 +52,7 @@ Choose Strategy A when the user provides their own rough draft/notes, or Strateg
   4. Keep gerund-led sentences `< 8%` and purge abstract LLM-ese.
   5. Replace generic third-person hypotheticals and moral aphorisms with concrete first-person or empirical observations.
   6. Remove em-dashes (`—`) and minimize Rule-of-Three lists.
+  7. **Break 1-to-1 Paraphrasing Skeletons (Anti-GPTZero 5.0b `Possible AI Paraphrasing`)**: Never keep the original AI draft's exact sentence-by-sentence order. Reorder discourse blocks (e.g., move the survey/method earlier, merge two theory sentences into one contrast), change total sentence count by at least 20-30%, and confirm `SD >= 7.0` and `CV >= 0.35` *after* NMT back-translation.
 
 ### Stage 3: Pluggable Non-AI NMT Back-Translation
 
