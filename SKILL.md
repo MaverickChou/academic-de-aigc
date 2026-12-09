@@ -71,6 +71,7 @@ python scripts/aigc_audit.py backtranslate "<revised_file>" -o "<nmt_file>" \
 **CRITICAL Post-NMT Rule**:
 - Inspect `<nmt_file>` ONLY to fix broken grammar, wrong tenses, or literal NMT mistranslations.
 - **NEVER ask the LLM to "polish" or rewrite whole sentences after NMT back-translation**, or LLM token probabilities will immediately return.
+- **Surgical Re-NMT Rule (Follow-up Passes)**: If a detector still flags 1-3 specific sentences after the first pass, rewrite ONLY those sentences and **run those newly written sentences through `backtranslate` again** before splicing them back into the green text. Never splice raw LLM-written sentences directly into an NMT-washed paragraph.
 
 ### Stage 4: Integrity & Semantic Guardrails Gate
 

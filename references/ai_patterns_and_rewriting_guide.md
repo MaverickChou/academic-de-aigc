@@ -24,6 +24,7 @@ Surface-level fixes (removing *delve*, *tapestry*, and em-dashes, or forcing sho
   - Avoid **Infinitive-of-Purpose Openers** (`To differentiate between these two pathways, a survey will be...` -> put the subject first: `A questionnaire will be sent to ... to test both channels separately.`).
   - Avoid **Symmetrical Theory Contrasts** (`Under X theory, ... However, under Y theory, ...` -> vary the second sentence's syntax: `Human capital theory points the other way: ...`).
   - Avoid **Formulaic Implication Closers** (`The findings from X will help clarify Y and guide how future Z should be allocated.` -> state the concrete analytical payoff directly without `will help clarify ... and guide ...`).
+  - Avoid **Mid-Sentence Colon Reveals** (`Human capital theory points the other way: ...`, `The reading taken here is different: ...`) — split into plain sentences without dramatic colons.
 - **Keep Technical Terms Intact**: Never replace established terms (*gradient descent, heteroskedasticity, Order of Precedence*) with awkward synonyms.
 
 ### Mode B: Reflective Coursework & Essays (`--mode reflective`)
