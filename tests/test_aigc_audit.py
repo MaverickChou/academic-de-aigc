@@ -190,6 +190,21 @@ class TestBacktranslateMocked(unittest.TestCase):
         self.assertNotIn("XTERMXTERM", frozen)
         self.assertEqual(mod._restore_protected(frozen, mapping), text)
 
+    def test_ollama_rewrite_preserves_frozen_terms_and_headings(self) -> None:
+        doc = "Section 1\nChina Post funded 9,445 courses under human capital theory (Becker, 1964) across the firm.\n"
+
+        def fake_gen(prompt: str, **kwargs: object) -> str:
+            # Return the frozen paragraph line from prompt unchanged to verify token restoration
+            return prompt.split("Paragraph:\n", 1)[1]
+
+        with mock.patch.object(mod, "_ollama_generate", side_effect=fake_gen):
+            out = mod.ollama_rewrite_document(doc, model="mistral", keep_terms=["China Post", "9,445"])
+        self.assertIn("Section 1", out)
+        self.assertIn("China Post", out)
+        self.assertIn("9,445", out)
+        self.assertIn("(Becker, 1964)", out)
+        self.assertNotIn("XTERM", out)
+
 
 if __name__ == "__main__":
     unittest.main()

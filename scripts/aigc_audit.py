@@ -1011,6 +1011,78 @@ def backtranslate_document(
 
 
 # ---------------------------------------------------------------------------
+# Local Ollama High-Temperature Perturbation Engine (Optional)
+# ---------------------------------------------------------------------------
+
+def _ollama_generate(
+    prompt: str,
+    model: str,
+    base_url: str = "http://localhost:11434",
+    temperature: float = 1.05,
+    top_p: float = 0.92,
+    repeat_penalty: float = 1.15,
+    timeout: int = 120,
+) -> str:
+    url = base_url.rstrip("/") + "/api/generate"
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "stream": False,
+        "options": {
+            "temperature": temperature,
+            "top_p": top_p,
+            "repeat_penalty": repeat_penalty,
+        },
+    }
+    try:
+        data = _http_json(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            timeout=timeout,
+        )
+    except urllib.error.URLError as exc:
+        raise RuntimeError(
+            f"Could not connect to local Ollama at {url}. "
+            f"Install Ollama (https://ollama.com) and run `ollama pull {model}` first. ({exc})"
+        ) from exc
+    return str(data.get("response", "")).strip()
+
+
+def ollama_rewrite_document(
+    raw_text: str,
+    model: str,
+    keep_terms: List[str],
+    mode: str = "academic",
+    base_url: str = "http://localhost:11434",
+    temperature: float = 1.05,
+) -> str:
+    """Rewrite prose paragraphs via local Ollama with high-temperature sampling and locked terms."""
+    style_note = (
+        "plain, direct academic English (like a real university researcher, no buzzwords, no em-dashes, no rhetorical colons)"
+        if mode == "academic"
+        else "natural, grounded first-person student English (plain, non-corporate, no em-dashes)"
+    )
+    out_lines: List[str] = []
+    for line in raw_text.splitlines():
+        if not _is_translatable_prose(line):
+            out_lines.append(line)
+            continue
+        frozen, mapping = _freeze_protected(line.strip(), keep_terms)
+        prompt = (
+            f"Rewrite the following paragraph in {style_note}. "
+            "Vary sentence lengths naturally, avoid symmetrical parallel clauses, and keep every factual claim intact. "
+            "CRITICAL: Keep every placeholder token matching XTERM###X EXACTLY unchanged. "
+            "Output ONLY the rewritten paragraph with no preamble or commentary.\n\n"
+            f"Paragraph:\n{frozen}"
+        )
+        rewritten = _ollama_generate(prompt, model=model, base_url=base_url, temperature=temperature)
+        restored = _restore_protected(rewritten, mapping)
+        out_lines.append(re.sub(r"\s+", " ", restored).strip())
+    return "\n".join(out_lines) + ("\n" if raw_text.endswith("\n") else "")
+
+
+# ---------------------------------------------------------------------------
 # Format-Preserving DOCX Support (Optional python-docx)
 # ---------------------------------------------------------------------------
 
@@ -1201,6 +1273,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_docx.add_argument("revised_txt", type=Path, help="Revised plain-text file (blank-line separated paragraphs)")
     p_docx.add_argument("-o", "--output", type=Path, required=True, help="Output .docx path")
 
+    p_ol = subparsers.add_parser("ollama-rewrite", help="Rewrite prose via local Ollama open-source LLM with high-temp sampling.")
+    p_ol.add_argument("input", type=Path, help="Input .txt / .md / .tex file")
+    p_ol.add_argument("-o", "--output", type=Path, required=True, help="Output file path")
+    p_ol.add_argument("--model", default="mistral", help="Local Ollama model name (e.g., mistral, llama3.1, qwen2.5:7b)")
+    p_ol.add_argument("--mode", choices=["academic", "reflective"], default="academic")
+    p_ol.add_argument("--temperature", type=float, default=1.05, help="Sampling temperature (default: 1.05)")
+    p_ol.add_argument("--base-url", default=os.environ.get("OLLAMA_HOST", "http://localhost:11434"))
+    p_ol.add_argument("--keep", default="", help="Protected domain terms (use ';' if terms contain commas)")
+
     args = parser.parse_args(argv)
 
     if args.cmd == "audit":
@@ -1315,6 +1396,25 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cmd == "docx-apply":
         replaced, total = apply_text_to_docx(args.template, args.revised_txt, args.output)
         print(f"Applied {replaced}/{total} body paragraphs -> {args.output}")
+        return 0
+
+    if args.cmd == "ollama-rewrite":
+        if args.input.suffix.lower() == ".docx":
+            print("Error: ollama-rewrite operates on plain text, Markdown, or LaTeX files.", file=sys.stderr)
+            return 1
+        raw = args.input.read_text(encoding="utf-8", errors="replace")
+        keep_terms = _parse_keep_terms(args.keep)
+        print(f"Running local Ollama rewrite (model={args.model}, temp={args.temperature})...")
+        rewritten = ollama_rewrite_document(
+            raw,
+            model=args.model,
+            keep_terms=keep_terms,
+            mode=args.mode,
+            base_url=args.base_url,
+            temperature=args.temperature,
+        )
+        args.output.write_text(rewritten, encoding="utf-8")
+        print(f"Rewritten via Ollama -> {args.output} (protected {len(keep_terms)} custom terms)")
         return 0
 
     return 0
