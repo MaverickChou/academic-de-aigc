@@ -3,11 +3,22 @@ name: academic-de-aigc
 description: >-
   Edit English academic papers and reflective coursework in LaTeX, Markdown, DOCX
   or plain text. Use for academic polishing, author-voice revision, de-AIGC requests
-  and interpretation of GPTZero or Turnitin feedback. Preserve research evidence,
+  and interpretation of GPTZero or Turnitin feedback. Also use for literature reviews,
+  reference searches, DOI verification, evidence checks, APA 7 formatting and
+  citation audits (文献检索、引用核查、参考文献). Preserve research evidence,
   citations, equations, formatting and the author's intended meaning.
 ---
 
-# Academic editing and detector feedback
+# Academic editing and reference verification
+
+## References and literature reviews
+
+- For source discovery, validation, evidence tables or matching in-text citations with the reference list, read [Reference management](references/reference_management.md). Use the bundled Crossref and local citation scripts as appropriate.
+- For APA 7 citations or formatting, read [APA 7](references/apa7.md). Honour any explicit institutional style requirements.
+- Preserve existing citations in editing mode. For an authorised citation correction, document the evidence and change only verified fields. Keep unresolved issues visible. Do not infer support for a claim from metadata.
+- Keep manuscripts, inventories, downloaded works and search outputs in the user's project. Never add them to this reusable skill.
+
+## Editing principles
 
 Use the smallest edit that solves a specific writing or research-logic problem. Ask what the author meant only when the supplied material leaves a consequential choice unresolved. A detector score is never a promised outcome.
 
@@ -36,7 +47,7 @@ Use the smallest edit that solves a specific writing or research-logic problem. 
 
 ## Edit and review
 
-- Diagnose the problem locally. For example, replace “the programme reduced departures” with “participants reported a lower intention to leave” only if the measured outcome and comparison support that statement. If the evidence is missing, flag the issue.
+- Diagnose the problem locally. For example, replace "the programme reduced departures" with "participants reported a lower intention to leave" only if the measured outcome and comparison support that statement. If the evidence is missing, flag the issue.
 - Use a concrete item or an author-supplied rationale when it clarifies why a choice matters. Avoid turning methods into a catalogue of item codes. Remove repeated explanations across sections while retaining details needed to read each section independently.
 - Do not impose sentence-length quotas, punctuation bans, synonym substitutions or artificial errors. Skip blanket smoothing after local edits. Treat style guides and script warnings as prompts for review. They cannot establish authorship.
 - Back-translation is optional for requested translation work. Check any translated passage against its source for technical meaning, polarity and tense. Preserve provenance and document metadata by default.
