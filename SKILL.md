@@ -1,18 +1,15 @@
 ---
 name: academic-de-aigc
 description: >-
-  Audit, humanize, and de-AIGC English academic papers and reflective coursework (LaTeX,
-  Markdown, DOCX, or plain text) to lower AI detection rates on Turnitin AI and GPTZero
-  (Model 5.0b+) while strictly preserving factual data, formulas, and citations. Use when
-  the user asks to reduce AI detection rate, humanize an English paper/essay/reflection/
-  abstract/rebuttal, or pass Turnitin/GPTZero.
+  Edit English academic papers and reflective coursework in LaTeX, Markdown, DOCX
+  or plain text. Use for academic polishing, author-voice revision, de-AIGC requests
+  and interpretation of GPTZero or Turnitin feedback. Preserve research evidence,
+  citations, equations, formatting and the author's intended meaning.
 ---
 
-# Academic De-AIGC & Humanizer (English)
+# Academic editing and detector feedback
 
-This skill targets **GPTZero (Model 5.0b+)** and **Turnitin AI**.
-
-> **Core Reality Check**: Modern neural detectors measure **token-level log-probability (perplexity)** and **LLM discourse cadence**, not just buzzwords. The local `audit` command outputs a **Heuristic Style-Signal Score (proxy only — NOT an official GPTZero/Turnitin percentage)**. To break LLM probability trajectories reliably, combine concrete rewriting with **non-AI NMT back-translation** and **minimal word-only post-editing**.
+Use the smallest edit that solves a specific writing or research-logic problem. Ask what the author meant only when the supplied material leaves a consequential choice unresolved. A detector score is never a promised outcome.
 
 ## Non-Negotiable Constraints
 
@@ -23,79 +20,42 @@ This skill targets **GPTZero (Model 5.0b+)** and **Turnitin AI**.
    - **`reflective` mode** (course reflections, learning journals, personal essays): Grounded first-person student voice; avoid corporate-consulting jargon and overly polished symmetry.
 4. **Protected Sections**: Do not rewrite verbatim quotes, equations, tables, code blocks, or bibliography entries.
 
-## Length & Genre Routing (Based on GPTZero 5.0 / arXiv:2602.13042)
+## Choose the scope before editing
 
-GPTZero Model 5.0b uses a hierarchical multi-task classifier (`Human`, `Mixed`, `Pure AI`, `AI-Polished`, `AI-Paraphrased`) trained with multi-tiered automated red teaming (**Paraphraser Shield**). Route your workflow by document length:
+- For a light polish, keep the author's order, vocabulary, pronouns and spelling convention wherever they work. Leave clear sentences alone. For reflective work, preserve first-person experience without inventing anecdotes.
+- For a substantial rewrite, outline each paragraph's claim, evidence and qualification. Reorder only where the reasoning is hard to follow. Use the author's own notes, including notes in another language, to explain their decisions in plain English. Keep proposed explanations distinct from findings.
+- Honour read-only requests. When editing files, preserve the original by default and save one clearly named revision. Respect an explicit request for in-place editing. Keep editorial notes outside the manuscript unless requested.
+- Length alone never triggers translation, a complete rewrite or an external upload. Keep unpublished work local unless the user authorises a specific external service. If the user chooses to test personally, leave testing to them.
 
-- **Short Abstracts / Dense Academic Paragraphs (`< 300` words)**:
-  - **Do NOT default to NMT back-translation**: short, jargon-dense abstracts leave too little statistical baseline, and minor NMT phrasing artifacts can trigger `Possible AI Paraphrasing`.
-  - Use **Strategy A (Minimal-Edit)** on human notes, or write clean, direct academic prose without LLM rhetorical symmetry (`The reading taken here is different:`, `To differentiate...`, `..., providing practical evidence...`), and evaluate inside the **full manuscript context** rather than in isolation.
-- **Long-Form Coursework, Reflections & Paper Bodies (`>= 500` words)**:
-  - Run the full 5-stage workflow below, including **non-AI NMT back-translation** (Stage 3) and **Surgical Re-NMT** for any remaining flagged sentences.
-- **Anti-`AI-Polished` Rule**: Never "upgrade" grammatically valid human sentences into slicker academic prose — Model 5.0b explicitly flags over-polished text as `AI-Polished`.
+## Check the research before changing the prose
 
-## Five-Stage Workflow
+1. Read the requested sections and relevant supplied materials. Match variable names and abbreviations against the instrument, appendix, equations and hypotheses. Record unresolved conflicts for the author instead of deciding which design they used.
+2. Check what each measure actually captures. Distinguish perceptions from recorded expenditure, intentions from observed behaviour and perceived opportunities from expectations. Preserve time windows, item counts, scale anchors, units and population boundaries. Explain why a setting was chosen without implying representative sampling.
+3. Keep the abstract, questions, objectives and methods consistent about study status, measurement timing and analysis. Do not turn a planned survey into completed work. A single cross-sectional survey cannot establish the temporal order of a proposed mediation process.
+4. Distinguish direct, indirect and total associations. Opposing indirect paths can offset one another. A non-significant overall estimate alone does not demonstrate cancellation or the absence of either path. Do not silently add controls, tests, sampling procedures or results.
 
-### Stage 1: Baseline Heuristic Audit
+## Edit and review
+
+- Diagnose the problem locally. For example, replace “the programme reduced departures” with “participants reported a lower intention to leave” only if the measured outcome and comparison support that statement. If the evidence is missing, flag the issue.
+- Use a concrete item or an author-supplied rationale when it clarifies why a choice matters. Avoid turning methods into a catalogue of item codes. Remove repeated explanations across sections while retaining details needed to read each section independently.
+- Do not impose sentence-length quotas, punctuation bans, synonym substitutions or artificial errors. Skip blanket smoothing after local edits. Treat style guides and script warnings as prompts for review. They cannot establish authorship.
+- Back-translation is optional for requested translation work. Check any translated passage against its source for technical meaning, polarity and tense. Preserve provenance and document metadata by default.
+
+### Optional local checks
 
 ```bash
 python scripts/aigc_audit.py audit "<input_file>" --mode academic
-# For reflective coursework/essays:
-python scripts/aigc_audit.py audit "<input_file>" --mode reflective
+python scripts/aigc_audit.py verify "<original_file>" "<revised_file>" --mode academic --keep "term1,term2"
 ```
 
-Review the proxy metrics before editing:
-- **Heuristic Signal Score** (target `< 20`)
-- **Abstract LLM-ese Count** (target `0`)
-- **Gerund-Led Sentences (`Working through...`, `Printing...`)** (target `< 8%`)
-- **AI-Humanizer Pivot Traps** (target `0`)
-- **Paragraph Length CV** (target `>= 0.25`) & **Sentence SD / CV** (`SD >= 7.0`, `CV >= 0.35`)
+Use `--mode reflective` for reflective work. Inspect missing terms, citations, numbers, negations and large shifts in meaning manually. A passing script check does not establish semantic fidelity.
 
-### Stage 2: Human-Like Asymmetric Drafting (Fact-Card Method)
+For DOCX, edit the relevant runs in a copy. Preserve inline emphasis, fields, hyperlinks, numbering and styles. Reopen the file and compare references, tables, equations and figures with the original. Check numbers in context, since matching counts can conceal swapped values. Inspect rendered pages when available and disclose any missing checks. Report meaningful changes and unresolved design conflicts separately.
 
-Choose Strategy A when the user provides their own rough draft/notes, or Strategy B when rewriting an AI draft:
+## Respond to repeated detector feedback
 
-- **Strategy A (Minimal-Edit Human-Draft Mode)**: Preserve the user's own word order and phrasing; fix only objective grammar/clarity issues. Never "upgrade" plain verbs into corporate or textbook English.
-- **Strategy B (Fact-Card Deconstruction + Human Style Anchor)**: Load [references/human_academic_style_anchors.md](./references/human_academic_style_anchors.md) and [references/ai_patterns_and_rewriting_guide.md](./references/ai_patterns_and_rewriting_guide.md):
-  1. **Deconstruct to Raw Fact Cards**: Strip the AI draft into bare bullet facts (numbers, citations, institutional details, variables). Discard 100% of the draft's transitions, topic bridges, and rhetorical contrasts.
-  2. **Draft Asymmetric Blocks**: Re-order and write each block independently with varied roles (e.g., lead with concrete case data instead of a universal maxim; synthesize 2-3 citations in one sentence; use natural academic `We` / `Our` for the research design). Never keep the original 1-to-1 sentence skeleton.
-  3. **Zero Global Smoothing**: Do NOT run a final "improve flow/transitions" pass after stitching blocks together.
-  4. **Eliminate All LLM Tells**: Zero em-dashes (`—`), zero AI-pivot traps, zero infinitive-purpose openers (`To differentiate...`), zero mid-sentence colon reveals (`X points the other way:`), zero academic bridge clichés (`In this context`, `In practice, however`, `provides a well-suited empirical setting`), and `< 8%` gerund-led sentences.
-  5. **Optional User Style Anchor**: If the user provides a pre-2022 journal sample or their own past writing, mirror its exact voice, verb simplicity, and sentence cadence.
-
-### Stage 3: Pluggable Non-AI NMT Back-Translation (Long-Form `>= 500` Words)
-
-Pass the asymmetrically drafted text through the built-in non-AI NMT back-translator while automatically freezing citations, math, and `;`-separated `--keep` domain terms:
-
-```bash
-# Academic papers: use --pivot de (German, cleaner academic syntax & lower red-team overlap than zh-CN)
-# or multi-hop --pivot ja,de for stronger perturbation
-python scripts/aigc_audit.py backtranslate "<revised_file>" -o "<nmt_file>" \
-  --provider auto --mode academic --pivot auto --keep "term1;term2;Author, 2024"
-
-# Reflective essays: --mode reflective --pivot auto defaults to zh-CN
-```
-
-**CRITICAL Post-NMT Rule**:
-- Inspect `<nmt_file>` ONLY to fix broken grammar, wrong tenses, or literal NMT mistranslations.
-- **NEVER ask the LLM to "polish" or rewrite whole sentences after NMT back-translation**, or LLM token probabilities will immediately return.
-- **Surgical Re-NMT Rule (Follow-up Passes)**: If a detector still flags 1-3 specific sentences after the first pass, rewrite ONLY those sentences and **run those newly written sentences through `backtranslate` again** before splicing them back into the green text. Never splice raw LLM-written sentences directly into an NMT-washed paragraph.
-
-### Stage 4: Integrity & Semantic Guardrails Gate
-
-```bash
-python scripts/aigc_audit.py verify "<original_file>" "<nmt_file>" --mode <academic|reflective> --keep "term1,term2"
-```
-
-Confirm:
-- `INTEGRITY: PASS` (`0` missing citations, refs, numbers, or `--keep` terms).
-- Review any semantic warnings (negation polarity shifts, low content-word cosine `< 0.45`, or length drift `> 35%`).
-
-### Stage 5: Provenance Scrubbing (and Optional DOCX Writeback)
-
-```bash
-python scripts/aigc_audit.py scrub "<nmt_file>" -o "<clean_file>" --ascii-punct
-
-# Optional: write revised plain-text paragraphs back into a formatted .docx template (requires python-docx)
-python scripts/aigc_audit.py docx-apply "<template.docx>" "<clean_file>" -o "<final.docx>"
-```
+- Read the scanner's own labels. For a panel showing whole-text class probabilities, report AI, Mixed and Human separately. Mixed or AI Polished does not specify a fraction of human-written words. A drop in AI with Human unchanged is no improvement on a Human target.
+- Check which passage was scored, the version, word count and detector mode. A changed-text notice introduces uncertainty. Accept the user's confirmation about the scan instead of repeatedly requesting a rescan. Do not infer sentence-level causes from a document-level result.
+- Compare equivalent excerpts. If useful and requested, export exactly the selected paragraphs from the saved revision as plain text. A score for an excerpt says nothing definitive about the entire paper.
+- If repeated revisions leave the requested metric unchanged, stop cycling through surface rewrites. Explain what remains unverified. Keep the strongest accurate draft and offer a focused edit based on the author's own wording or a specific unresolved issue. Never claim that a change will meet a percentage threshold.
+- Share only general lessons in public skill updates. Exclude manuscripts, screenshots, account information and identifying examples.
