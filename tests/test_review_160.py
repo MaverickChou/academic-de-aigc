@@ -171,5 +171,5 @@ class Workflow(unittest.TestCase):
 
     def test_audit_cli(self):
         r = self.cli("aigc_audit", "audit", self.source)
-        self.assertIn(b"v1.7.0", r.stdout)
+        self.assertIn(b"v1.8.0", r.stdout)
         self.assertNotIn(b"/100", r.stdout)

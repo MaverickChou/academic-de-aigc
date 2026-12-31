@@ -6,10 +6,12 @@ import math
 import re
 
 if __package__:
+    from .editorial import review as inspect_draft, delta
     from .semantic_guard import CITE, NUMBER, sentences
     from .review_candidates import compare
     from .manuscript import analyse, blocks
 else:
+    from editorial import review as inspect_draft, delta
     from semantic_guard import CITE, NUMBER, sentences
     from review_candidates import compare
     from manuscript import analyse, blocks
@@ -134,11 +136,18 @@ def history(names, texts, goal="editorial", reports=None):
     for i, text in enumerate(texts):
         item = dict(name=names[i], words=len(text.split()),
                     normalised_sha256=hashlib.sha256(text.encode()).hexdigest(), outline=outline(text))
+        current = inspect_draft(text)
         if i:
+            item["editorial_change"] = delta(texts[i-1], text, previous, current)
             item.update(vs_first=metrics(texts[0], text), vs_previous=metrics(texts[i-1], text),
                         regression=regression(texts[i-1], text), baseline_review=regression(texts[0], text))
+        previous = current
         versions.append(item)
     reasons = []
+    if len(versions) >= 3 and all(v["editorial_change"]["review_objective"] for v in versions[-2:]):
+        reasons.append("confirm_unresolved_writing_issue")
+    if len(versions) > 1 and versions[-1]["editorial_change"]["critical"]:
+        reasons.append("check_protected_content")
     if goal == "score-only":
         reasons.append("no_editorial_objective")
     if len(versions) > 1:

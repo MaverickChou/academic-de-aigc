@@ -56,7 +56,7 @@ def page(data, texts):
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>Revision history · Academic De-AIGC</title><style>'''+CSS+'''</style>
-<main><header><small>Academic De-AIGC &nbsp; / &nbsp; 1.7.0 &nbsp; · &nbsp; Private</small>
+<main><header><small>Academic De-AIGC &nbsp; / &nbsp; 1.8.0 &nbsp; · &nbsp; Private</small>
 <h1>Revision history</h1></header>''']
     if data["reasons"]:
         parts.append("<aside><b>Pause automatic revision</b> · " +

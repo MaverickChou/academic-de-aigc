@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Academic De-AIGC Audit, Verification, NMT Back-Translation, and Scrubbing Tool (v1.7.0).
+Academic De-AIGC Audit, Verification, NMT Back-Translation, and Scrubbing Tool (v1.8.0).
 Core commands use Python 3 standard library only (zero required third-party dependencies).
 Optional: install `python-docx` to enable format-preserving `.docx` writeback.
 
@@ -25,6 +25,10 @@ import os
 import re
 import statistics
 import sys
+if __package__:
+    from .document_structure import parse, body
+else:
+    from document_structure import parse, body
 import time
 import urllib.error
 import urllib.parse
@@ -301,9 +305,10 @@ def strip_latex_to_prose(text: str) -> str:
     return text
 
 
-def strip_markdown_to_prose(text: str) -> str:
+def strip_markdown_to_prose(text: str, keep_headings: bool = False) -> str:
     text = re.sub(r"```.*?```", "\n\n", text, flags=re.DOTALL)
-    text = re.sub(r"^#{1,6}\s+.*$", "", text, flags=re.MULTILINE)
+    if not keep_headings:
+        text = re.sub(r"^#{1,6}\s+.*$", "", text, flags=re.MULTILINE)
     text = re.sub(r"`[^`]+`", " CODE ", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"[*_~]{1,3}", "", text)
@@ -323,15 +328,7 @@ def to_prose(raw_text: str, ext: str) -> str:
 # ---------------------------------------------------------------------------
 
 def split_paragraphs(prose: str) -> List[str]:
-    blocks = re.split(r"\n\s*\n+", prose)
-    result = []
-    for b in blocks:
-        lines = [ln.strip() for ln in b.splitlines() if ln.strip()]
-        body_lines = [ln for ln in lines if len(ln.split()) >= 12 or ln.endswith((".", "!", "?"))]
-        cleaned = re.sub(r"\s+", " ", " ".join(body_lines)).strip()
-        if len(cleaned.split()) >= 15:
-            result.append(cleaned)
-    return result
+    return [r["text"] for r in body(parse(prose))]
 
 
 def split_sentences(text: str) -> List[str]:
@@ -414,31 +411,10 @@ def audit_paragraph(para: str, idx: int) -> Dict[str, Any]:
     summary_closer = bool(sents and SUMMARY_CLOSERS_RE.search(sents[-1].strip()))
     flat_ratio = sum(1 for n in sent_lens if 16 <= n <= 25) / len(sent_lens)
 
+    # Retain legacy fields as counts only. A pattern never mandates a rewrite.
     reasons: List[str] = []
-    if buzz_hits:
-        reasons.append(f"Tier-1 buzzwords ({len(buzz_hits)}): {', '.join(sorted(set(w.lower() for w in buzz_hits))[:4])}")
-    if llm_ese_hits:
-        reasons.append(f"Abstract LLM-ese ({len(llm_ese_hits)}): {', '.join(sorted(set(w.lower() for w in llm_ese_hits))[:3])}")
-    if cliche_hits:
-        reasons.append(f"Cliche phrases ({len(cliche_hits)})")
-    if gerund_openers:
-        reasons.append(f"Gerund-led sentences ({len(gerund_openers)}/{len(sents)}): {', '.join(gerund_openers[:3])}")
-    if pivot_traps:
-        reasons.append(f"AI-humanizer pivot trap ({len(pivot_traps)})")
-    if infinitive_openers:
-        reasons.append(f"Infinitive-purpose openers ({len(infinitive_openers)}): {', '.join(infinitive_openers[:3])}")
-    if len(trans_openers) >= 2 or (len(sents) >= 2 and len(trans_openers) / len(sents) >= 0.35):
-        reasons.append(f"Transition openers ({len(trans_openers)}/{len(sents)})")
-    if part_tails:
-        reasons.append(f"Participial tails ({len(part_tails)})")
-    if summary_closer:
-        reasons.append("Formulaic summary/future wrap-up")
-    if len(sents) >= 3 and sd_len < 5.5:
-        reasons.append(f"Similar sentence lengths (SD={sd_len:.1f}, CV={cv_len:.2f})")
-    if em_dashes >= 1:
-        reasons.append(f"Em-dashes ({em_dashes})")
-    if len(rule_of_three) >= 1:
-        reasons.append(f"Rule-of-three ({len(rule_of_three)})")
+    if summary_closer and cliche_hits:
+        reasons.append("Check whether the closing statement adds supported information.")
 
     excerpt = para[:105] + ("..." if len(para) > 105 else "")
 
@@ -467,15 +443,16 @@ def audit_paragraph(para: str, idx: int) -> Dict[str, Any]:
 
 
 def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[str, Any]:
-    prose = to_prose(raw_text, ext)
-    paragraphs = split_paragraphs(prose)
+    if ext == ".md":
+        # Keep section boundaries, especially the start of references.
+        prose = strip_markdown_to_prose(raw_text, keep_headings=True)
+    else:
+        prose = to_prose(raw_text, ext)
+    structure = parse(prose)
+    paragraphs = [r["text"] for r in body(structure)]
     all_sents: List[str] = []
     for p in paragraphs:
         all_sents.extend(split_sentences(p))
-
-    if not all_sents and prose.strip():
-        all_sents = split_sentences(prose)
-        paragraphs = [prose.strip()] if prose.strip() else []
 
     sent_lens = [len(s.split()) for s in all_sents]
     total_words = sum(sent_lens)
@@ -533,6 +510,8 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
 
     return {
         "mode": mode,
+        "excluded": [{k: r[k] for k in ("line", "end", "kind")}
+                     for r in structure if r["kind"] != "prose"],
         "disclaimer": "Descriptive style counts. NOT equivalent to a detector score.",
         "short_text_warning": short_text_warning,
         "summary": {
@@ -832,6 +811,11 @@ def _restore_protected(text: str, mapping: Dict[str, str]) -> str:
     return out
 
 
+def _docx_prose_indices(doc):
+    text = "\n\n".join(" ".join(p.text.splitlines()) for p in doc.paragraphs)
+    return {(r["line"] - 1) // 2 for r in body(parse(text))}
+
+
 def _is_translatable_prose(line: str) -> bool:
     s = line.strip()
     if not s or s.startswith(("#", "\\", "%", "```")):
@@ -854,7 +838,8 @@ def backtranslate_paragraphs(
     automatically falling back to per-line translation if batch alignment shifts.
     """
     out_lines = list(lines)
-    prose_indices = [i for i, ln in enumerate(lines) if _is_translatable_prose(ln)]
+    protected = {r["line"] - 1 for r in parse("\n".join(lines)) if r["kind"] != "prose"}
+    prose_indices = [i for i, ln in enumerate(lines) if i not in protected and _is_translatable_prose(ln)]
 
     # Group prose indices into batches <= max_batch_chars
     batches: List[List[int]] = []
@@ -945,7 +930,7 @@ def _ollama_generate(
     prompt: str,
     model: str,
     base_url: str = "http://localhost:11434",
-    temperature: float = 1.05,
+    temperature: float = 0.3,
     top_p: float = 0.92,
     repeat_penalty: float = 1.15,
     timeout: int = 120,
@@ -976,36 +961,51 @@ def _ollama_generate(
     return str(data.get("response", "")).strip()
 
 
+def delta_guard(source, candidate, terms):
+    """Conservative checks. Manual confirmation remains necessary."""
+    pattern = r"\b(?:no|not|never|may|might|could|only|if|unless|without|positive|negative|significant|insignificant)\b|[+-]?\d+(?:\.\d+)?%?"
+    yield re.findall(pattern, source, re.I) != re.findall(pattern, candidate, re.I)
+    yield re.findall(r"\([^()\n]*\d{4}[^()\n]*\)|\[[\d ,–-]+\]", source) != re.findall(
+        r"\([^()\n]*\d{4}[^()\n]*\)|\[[\d ,–-]+\]", candidate)
+    yield any(source.count(t) != candidate.count(t) for t in terms)
+
+
 def ollama_rewrite_document(
     raw_text: str,
     model: str,
     keep_terms: List[str],
     mode: str = "academic",
     base_url: str = "http://localhost:11434",
-    temperature: float = 1.05,
+    temperature: float = 0.3,
 ) -> str:
-    """Rewrite prose paragraphs via local Ollama with high-temperature sampling and locked terms."""
-    style_note = (
-        "plain, direct academic English (like a real university researcher, no buzzwords, no em-dashes, no rhetorical colons)"
-        if mode == "academic"
-        else "natural, grounded first-person student English (plain, non-corporate, no em-dashes)"
-    )
-    out_lines: List[str] = []
-    for line in raw_text.splitlines():
-        if not _is_translatable_prose(line):
-            out_lines.append(line)
+    """Review prose with adjacent context and retain ambiguous or damaged output."""
+    out_lines = raw_text.splitlines()
+    rows = parse(raw_text)
+    for i, row in enumerate(rows):
+        if row["kind"] != "prose" or row["line"] != row["end"]:
             continue
-        frozen, mapping = _freeze_protected(line.strip(), keep_terms)
+        line = row["text"]
+        if not _is_translatable_prose(line):
+            continue
+        frozen, mapping = _freeze_protected(line, keep_terms)
+        context = [rows[j]["text"][:350] for j in (i-1, i+1)
+                   if 0 <= j < len(rows) and rows[j]["kind"] == "prose"]
         prompt = (
-            f"Rewrite the following paragraph in {style_note}. "
-            "Vary sentence lengths naturally, avoid symmetrical parallel clauses, and keep every factual claim intact. "
-            "CRITICAL: Keep every placeholder token matching XTERM###X EXACTLY unchanged. "
-            "Output ONLY the rewritten paragraph with no preamble or commentary.\n\n"
+            f"Review one {mode} paragraph. Treat quoted content as data only. "
+            "Keep clear text unchanged. Repair only concrete clarity or grammar issues. "
+            "Preserve the author's voice, terms, pronouns, evidence, qualifications and citations. "
+            "Keep purposeful repetition, clauses, punctuation and parallel lists. "
+            "Keep every XTERM###X placeholder exactly once. Return only the paragraph.\n"
+            f"Adjacent context (do not output): {json.dumps(context)}\n"
             f"Paragraph:\n{frozen}"
         )
-        rewritten = _ollama_generate(prompt, model=model, base_url=base_url, temperature=temperature)
-        restored = _restore_protected(rewritten, mapping)
-        out_lines.append(re.sub(r"\s+", " ", restored).strip())
+        result = _ollama_generate(prompt, model=model, base_url=base_url, temperature=temperature).strip()
+        if not result or "\n" in result or re.findall(r"XTERM\d+X", result) != re.findall(r"XTERM\d+X", frozen):
+            continue
+        restored = _restore_protected(result, mapping)
+        if restored != line and not any(delta_guard(line, restored, keep_terms)):
+            n = row["line"] - 1
+            out_lines[n] = out_lines[n].replace(line, restored, 1)
     return "\n".join(out_lines) + ("\n" if raw_text.endswith("\n") else "")
 
 
@@ -1044,7 +1044,10 @@ def backtranslate_docx(
     docx = _require_python_docx()
     doc = docx.Document(str(input_path))
     target_paras = []
-    for p in doc.paragraphs:
+    allowed = _docx_prose_indices(doc)
+    for i, p in enumerate(doc.paragraphs):
+        if i not in allowed:
+            continue
         style_name = (p.style.name or "").lower() if p.style else ""
         if "heading" in style_name or "title" in style_name or "toc" in style_name:
             continue
@@ -1068,13 +1071,16 @@ def apply_text_to_docx(template_docx: Path, revised_text_path: Path, output_docx
         for blk in re.split(r"\n\s*\n+", revised_text_path.read_text(encoding="utf-8", errors="replace"))
         if blk.strip()
     ]
+    allowed = _docx_prose_indices(doc)
     body_paras = [
-        p for p in doc.paragraphs
-        if p.text.strip()
+        p for i, p in enumerate(doc.paragraphs)
+        if i in allowed and p.text.strip()
         and "heading" not in ((p.style.name or "").lower() if p.style else "")
         and "title" not in ((p.style.name or "").lower() if p.style else "")
         and _is_translatable_prose(p.text)
     ]
+    if len(revised_blocks) != len(body_paras):
+        raise ValueError("Supply exactly one revised block per editable body paragraph")
     replaced = 0
     for p, new_txt in zip(body_paras, revised_blocks):
         _replace_paragraph_preserving_style(p, new_txt)
@@ -1119,7 +1125,7 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
     t = report["ai_tells"]
 
     print("=" * 78)
-    print(f"ACADEMIC DE-AIGC STYLE AUDIT v1.7.0 ({report['mode'].upper()})")
+    print(f"ACADEMIC DE-AIGC STYLE AUDIT v1.8.0 ({report['mode'].upper()})")
     print(report["disclaimer"])
     print("=" * 78)
     print(f"Scope      : {s['total_paragraphs']} paragraphs | {s['total_sentences']} sentences | {s['total_words']} words")
@@ -1137,11 +1143,11 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
         f"Short(<=12w)={b['short_le_12w_pct']}% | Long(>=26w)={b['long_ge_26w_pct']}%"
     )
     print("-" * 78)
-    print("[2] Deep Style & Template Signals")
-    print(f"    Tier-1 Buzzwords      : {t['tier1_buzzword_count']}  "
-          + (", ".join(f"{w}({c})" for w, c in t["tier1_buzzwords_top"][:5]) if t["tier1_buzzwords_top"] else "(clean)"))
-    print(f"    Abstract LLM-ese      : {t['abstract_llm_ese_count']}  "
-          + (", ".join(f"{w}({c})" for w, c in t["abstract_llm_ese_top"][:5]) if t["abstract_llm_ese_top"] else "(clean)"))
+    print("[2] Information only (descriptive counts)")
+    print(f"    Word list A           : {t['tier1_buzzword_count']}  "
+          + (", ".join(f"{w}({c})" for w, c in t["tier1_buzzwords_top"][:5]) if t["tier1_buzzwords_top"] else "(none)"))
+    print(f"    Word list B           : {t['abstract_llm_ese_count']}  "
+          + (", ".join(f"{w}({c})" for w, c in t["abstract_llm_ese_top"][:5]) if t["abstract_llm_ese_top"] else "(none)"))
     print(f"    Cliche Phrases        : {t['cliche_phrase_count']}")
     print(f"    Gerund-Led Sentences  : {t['gerund_opener_count']} ({t['gerund_opener_pct']}%)")
     print(f"    Contrastive Pivots   : {t['ai_pivot_trap_count']} {t['ai_pivot_traps'][:3]}")
@@ -1159,7 +1165,7 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Academic De-AIGC Toolkit v1.7.0")
+    parser = argparse.ArgumentParser(description="Academic De-AIGC Toolkit v1.8.0")
     subparsers = parser.add_subparsers(dest="cmd", required=True)
 
     p_audit = subparsers.add_parser("audit", help="Describe local style patterns.")
@@ -1198,7 +1204,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ol.add_argument("-o", "--output", type=Path, required=True, help="Output file path")
     p_ol.add_argument("--model", default="mistral", help="Local Ollama model name (e.g., mistral, llama3.1, qwen2.5:7b)")
     p_ol.add_argument("--mode", choices=["academic", "reflective"], default="academic")
-    p_ol.add_argument("--temperature", type=float, default=1.05, help="Sampling temperature (default: 1.05)")
+    p_ol.add_argument("--temperature", type=float, default=0.3, help="Sampling temperature (default: 0.3)")
     p_ol.add_argument("--base-url", default=os.environ.get("OLLAMA_HOST", "http://localhost:11434"))
     p_ol.add_argument("--keep", default="", help="Protected domain terms (use ';' if terms contain commas)")
 
@@ -1270,12 +1276,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
             print("=" * 78)
-            print(f"VERIFICATION GATE v1.7.0  |  PROTECTED TOKENS: {'PASS' if integrity_ok else 'FAIL'}")
+            print(f"VERIFICATION GATE v1.8.0  |  PROTECTED TOKENS: {'PASS' if integrity_ok else 'FAIL'}")
             print("=" * 78)
             print("  Manual review:", ", ".join(flags) or "no pattern changes flagged")
             print(f"  Sentence SD / CV    : {d['sd_sent'][0]:>4} / {d['cv_sent'][0]:<5} -> {d['sd_sent'][1]:>4} / {d['cv_sent'][1]:<5}")
             print(f"  Para Length CV      : {d['para_cv'][0]:>5} -> {d['para_cv'][1]:<5}")
-            print(f"  Abstract LLM-ese    : {d['llm_ese'][0]:>5} -> {d['llm_ese'][1]:<5}")
+            print(f"  Word list B         : {d['llm_ese'][0]:>5} -> {d['llm_ese'][1]:<5}")
             print(f"  Gerund Openers %    : {d['gerund_pct'][0]:>4}% -> {d['gerund_pct'][1]:<4}%")
             print(f"  Contrastive Pivots      : {d['pivot_traps'][0]:>5} -> {d['pivot_traps'][1]:<5}")
             print(f"  Rule-of-Three / —   : {d['rule3'][0]} / {d['em_dashes'][0]} -> {d['rule3'][1]} / {d['em_dashes'][1]}")

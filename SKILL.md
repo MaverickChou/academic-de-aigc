@@ -1,10 +1,10 @@
 ---
 name: academic-de-aigc
 metadata:
-  version: '1.7.0'
+  version: '1.8.0'
 description: >-
   Edit English academic papers and reflective coursework in LaTeX, Markdown, DOCX
-  or plain text. Use for academic polishing, author-voice revision, multi-draft comparison, cross-section consistency checks, revision history, econometrics review, private research records, de-AIGC requests
+  or plain text. Use for academic polishing, author-voice revision, argument and terminology review, multi-draft comparison, cross-section consistency checks, revision history, econometrics review, private research records, de-AIGC requests
   and interpretation of GPTZero, ZeroGPT, Turnitin or third-party detector feedback. Also use for literature reviews,
   reference searches, DOI verification, evidence checks, APA 7 formatting and
   citation audits (文献检索、引用核查、参考文献). Preserve research evidence,
@@ -12,6 +12,12 @@ description: >-
 ---
 
 # Academic editing and reference verification
+
+## Editorial priorities
+
+Respect the requested scope first. Preserve evidence, attribution and protected content. Check research logic, author conventions, argument flow and clarity in that order. Treat style counts as information only. Keep precise repetition, necessary conditions, natural lists, connective words, punctuation and appropriate passive voice. Do not insert cases, first-person pronouns or extra caveats to satisfy a style target.
+
+For genre, terminology, argument, literature, limitations, decision tracing or substantive draft comparison, use [Editorial review and validation](references/editorial.md). Run scripts/editorial.py on local English TXT exports when useful. Review exclusions and evidence in context. Confirm which writing problem remains before another automatic pass. No reported percentage establishes a writing defect.
 
 ## Revision history and multi-report review
 

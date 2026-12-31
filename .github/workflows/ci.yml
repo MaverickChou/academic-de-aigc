@@ -23,3 +23,5 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Verify CLI help
         run: python scripts/aigc_audit.py --help
+      - name: Verify editorial CLI
+        run: python scripts/editorial.py --help

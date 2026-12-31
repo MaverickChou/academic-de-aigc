@@ -3,13 +3,40 @@
 [![CI](https://github.com/MaverickChou/academic-de-aigc/actions/workflows/ci.yml/badge.svg)](https://github.com/MaverickChou/academic-de-aigc/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
-**v1.7.0** pairs an academic editing skill with local Python tools for checking citations, comparing revisions and interpreting detector reports. Local checks require only the standard library. Translation is optional and sends text to the selected provider.
+**v1.8.0** pairs an academic editing skill with local Python tools for checking citations, comparing revisions and interpreting detector reports. Local checks require only the standard library. Translation is optional and sends text to the selected provider.
 
 [English](#features) | [中文说明](#中文说明)
 
 ---
 
-## New in 1.7.0
+## New in 1.8.0
+
+[Editorial guide](references/editorial.md) · [v1.8.0 release](https://github.com/MaverickChou/academic-de-aigc/releases/tag/v1.8.0)
+
+Review English TXT exports locally. Run these commands from the repository root.
+
+~~~sh
+python scripts/editorial.py draft.txt --genre coursework --term "real income"
+python scripts/editorial.py original.txt revised.txt final.txt --genre journal
+python -m unittest discover -s tests
+~~~
+
+| Area | What changed |
+|---|---|
+| 1. Genre | Select coursework, journal, literature, thesis, policy or reflection. Automatic hints can return unknown. |
+| 2. Structure | Inspect excluded titles, headings, hypotheses, protected blocks, references and possible fragments. |
+| 3. Terms | Track recurring terms by source line and flag declines for verification. |
+| 4. Arguments | Locate candidate claims, examples, support and alternative explanations. |
+| 5. Literature | Inspect cited comparisons and neighbouring studies. |
+| 6. Qualifications | Review six kinds of limitation in context. |
+| 7. Decisions | Locate choices, rationale cues and source passages. |
+| 8. Revision | Compare adjacent drafts and pause to confirm unresolved objectives. |
+| 9. Validation | Run offline synthetic regression tests for boundaries, evidence and editing behaviour. |
+| 10. Policy | Give scope, evidence, research logic and author preferences priority over style statistics. |
+
+**Migration.** Legacy audit JSON keys remain available. Structure filtering changes counts. Sentence length, lists, punctuation and transitions no longer trigger standalone revision requests. Optional Ollama editing uses adjacent context, skips wrapped blocks and defaults to temperature 0.3. DOCX text replacement checks the editable block count. Review all exclusions and changes before accepting a revision. JSON may contain private passages. These checks cannot establish authorship or predict detector results.
+
+## Revision history introduced in 1.7.0
 
 [Revision history, metrics and report schema](references/history.md) · [Release notes](https://github.com/MaverickChou/academic-de-aigc/releases/tag/v1.7.0)
 
@@ -113,11 +140,11 @@ For a private revision diff and lossless text splits, use `python scripts/revisi
 
 ## Installation
 
-Download the [v1.7.0 skill ZIP](https://github.com/MaverickChou/academic-de-aigc/releases/download/v1.7.0/academic-de-aigc-1.7.0.zip) and extract its academic-de-aigc folder under your skills directory, or use Git. Local review tools require Python 3.9+.
+Download the [v1.8.0 skill ZIP](https://github.com/MaverickChou/academic-de-aigc/releases/download/v1.8.0/academic-de-aigc-1.8.0.zip) and extract its academic-de-aigc folder under your skills directory, or use Git. Local review tools require Python 3.9+.
 
 ```bash
 # Codex
-git clone --branch v1.7.0 https://github.com/MaverickChou/academic-de-aigc.git ~/.codex/skills/academic-de-aigc
+git clone --branch v1.8.0 https://github.com/MaverickChou/academic-de-aigc.git ~/.codex/skills/academic-de-aigc
 
 # Antigravity
 git clone https://github.com/MaverickChou/academic-de-aigc.git ~/.gemini/config/skills/academic-de-aigc
@@ -182,7 +209,20 @@ python -m unittest discover -s tests -v
 
 ## 中文说明
 
-**academic-de-aigc v1.7.0** 面向英文学术论文和反思作业，支持本地文风审查、引用及数据核对、修改记录与分段导出。
+**academic-de-aigc v1.8.0** 面向英文学术论文和反思作业，支持本地文风审查、引用及数据核对、修改记录与分段导出。
+
+### v1.8.0 学术论证与编辑验证
+
+[查看编辑指南](references/editorial.md) · [下载 v1.8.0](https://github.com/MaverickChou/academic-de-aigc/releases/download/v1.8.0/academic-de-aigc-1.8.0.zip)
+
+新增文体选择、正文识别、术语追踪、论证分析、文献关系、限定条件、研究决策、多版实质变化、回归验证和统一编辑规则。优先保留原作者准确的学术表达。句长、标点、连接词和三项并列只作描述，不单独触发修改。
+
+~~~sh
+python scripts/editorial.py draft.txt --genre coursework --term "real income"
+python scripts/editorial.py original.txt revised.txt final.txt
+~~~
+
+工具输出包含原文片段的本地 JSON。先核对排除的行和章节，再按原文检查证据、术语与结论。自动匹配只能定位线索，无法判定作者身份或保证检测分数。旧版审计字段保留，统计口径因正文识别更新而变化。Word 回填前需要核对可编辑段落数量和顺序。
 
 ### v1.7.0 多版本复核
 
