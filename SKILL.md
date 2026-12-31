@@ -1,8 +1,10 @@
 ---
 name: academic-de-aigc
+metadata:
+  version: '1.5.0'
 description: >-
   Edit English academic papers and reflective coursework in LaTeX, Markdown, DOCX
-  or plain text. Use for academic polishing, author-voice revision, de-AIGC requests
+  or plain text. Use for academic polishing, author-voice revision, multi-draft comparison, cross-section consistency checks, de-AIGC requests
   and interpretation of GPTZero, ZeroGPT, Turnitin or third-party detector feedback. Also use for literature reviews,
   reference searches, DOI verification, evidence checks, APA 7 formatting and
   citation audits (文献检索、引用核查、参考文献). Preserve research evidence,
@@ -10,6 +12,12 @@ description: >-
 ---
 
 # Academic editing and reference verification
+
+## Manuscript review
+
+Use [Manuscript review](references/manuscript_review.md) for author samples, project knowledge, field-specific editing, multiple drafts or a consistency audit. For full revisions use all applicable modules. Establish voice and discipline from supplied material, index claims and measures, identify paragraph roles, compare candidates for meaning, then trace the selected claims across sections and record the decision privately. Do not require samples or create a persistent profile by default.
+
+For multiple UTF-8 text drafts, run `python scripts/review_candidates.py original.txt a.txt b.txt --keep "primary outcome"` when useful. Inspect all changed blocks, including those with no flags. Use `--selected 0 --reason "Original preserves the qualification" --out private/decision.json` to record a choice in an existing private folder. The first input is index 0. For recovery use the saved original, not the JSON.
 
 ## References and literature reviews
 
@@ -27,6 +35,8 @@ Local style flags, legacy targets and numeric scores are exploratory diagnostics
 ## Editing principles
 
 Use the smallest edit that solves a specific writing or research-logic problem. Ask what the author meant only when the supplied material leaves a consequential choice unresolved. A detector score is never a promised outcome.
+
+For targeted edits or a supplied rewrite, follow [Compare and select](references/ai_patterns_and_rewriting_guide.md#compare-and-select). Build a small glossary from the source, compare distinct alternatives against the unchanged original in context, then check the merged paragraph against the source. Keep the original on a tie. Show alternatives only when requested. For analysis-only requests, leave the manuscript untouched.
 
 ## Non-Negotiable Constraints
 

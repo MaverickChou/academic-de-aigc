@@ -12,6 +12,12 @@ Record provider, displayed product, model/version if shown, date, source file, a
 
 [Independent small essay study](https://arxiv.org/abs/2506.23517) observed false positives. Its short samples and earlier test period cannot establish an error rate for another population or release. Never infer misconduct from a score. Do not transfer GPTZero semantics to Turnitin, ZeroGPT or an aggregator.
 
+## Evaluate demonstrations and successive drafts
+
+- Trace each result to its input, editing tool or combination of tools, output and scanned selection. Mark an unknown sequence explicitly. If a demonstration switches from a skill to another agent, keep their results separate. A bundled workflow cannot isolate the contribution of its glossary, prompt or model settings.
+- Check whether the result belongs to the text on screen. Record a pending-update notice as uncertainty unless resolved. Distinguish what the presenter says from what the interface shows. Multiple demonstrations from one source do not establish independent replication.
+- Keep similarity and AI indicators in separate fields. Preserve a masked result such as `*%` literally and use only ranges documented for that report. Never enter a hidden value as zero. An abstract scan cannot validate a full paper, and a short example on a different model version cannot predict a longer submission's score.
+
 ## Compare reports offline
 
 Run python scripts/report_scope.py A.txt B.txt --first 62,18,20 --second 65,15,20 for reported percentages in Human,Mixed,AI order only when those three labels are present. Omit both triples for text comparison alone. Supply exact UTF-8 excerpts if available. The command normalises line endings and BOM, reads no network data and prints no manuscript text. Hashes identify local input only. A local word count cannot verify a site's tokenisation or truncation.
