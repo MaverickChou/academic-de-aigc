@@ -34,6 +34,8 @@ For a private revision diff and lossless text splits, use `python scripts/revisi
 
 ## Installation
 
+For Python 3.9–3.11 use the [compatible v1.3.0 package](https://github.com/MaverickChou/academic-de-aigc/releases/download/v1.3.0/academic-de-aigc-1.3.0-compat.zip) or clone main. The original tag requires Python 3.12+ for the audit CLI.
+
 ```bash
 # Antigravity
 git clone https://github.com/MaverickChou/academic-de-aigc.git ~/.gemini/config/skills/academic-de-aigc

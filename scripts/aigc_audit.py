@@ -667,7 +667,8 @@ def extract_protected_tokens(raw_text: str, ext: str) -> Dict[str, collections.C
             if k:
                 cites.append(f"tex:{k}")
     for m in re.finditer(r"\[\s*(\d+(?:\s*[-–,]\s*\d+)*)\s*\]", text):
-        cites.append(f"num:[{re.sub(r'\s+', '', m.group(1))}]")
+        digits = "".join(m.group(1).split())
+        cites.append(f"num:[{digits}]")
     for m in re.finditer(r"\(([A-Z][A-Za-z-]+(?:\s+(?:et\s+al\.|&\s+[A-Z][A-Za-z-]+|and\s+[A-Z][A-Za-z-]+))?,\s*(?:19|20)\d{2}[a-z]?)\)", text):
         cites.append(f"ay:({m.group(1)})")
 
