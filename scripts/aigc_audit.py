@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-Academic De-AIGC Audit, Verification, NMT Back-Translation, and Scrubbing Tool (v1.3.0).
+Academic De-AIGC Audit, Verification, NMT Back-Translation, and Scrubbing Tool (v1.6.0).
 Core commands use Python 3 standard library only (zero required third-party dependencies).
 Optional: install `python-docx` to enable format-preserving `.docx` writeback.
 
-Note: The audit score is a HEURISTIC style-signal proxy (sentence rhythm, lexical patterns,
-syntactic templates, invisible characters) and is NOT an official GPTZero or Turnitin score.
+Descriptive counts only. No authorship prediction.
 
 Subcommands:
   audit         <file> [--mode academic|reflective] [--top N] [--json]
@@ -415,46 +414,32 @@ def audit_paragraph(para: str, idx: int) -> Dict[str, Any]:
     summary_closer = bool(sents and SUMMARY_CLOSERS_RE.search(sents[-1].strip()))
     flat_ratio = sum(1 for n in sent_lens if 16 <= n <= 25) / len(sent_lens)
 
-    score = 0.0
     reasons: List[str] = []
     if buzz_hits:
-        score += min(30.0, len(buzz_hits) * 8.0)
         reasons.append(f"Tier-1 buzzwords ({len(buzz_hits)}): {', '.join(sorted(set(w.lower() for w in buzz_hits))[:4])}")
     if llm_ese_hits:
-        score += min(35.0, len(llm_ese_hits) * 10.0)
         reasons.append(f"Abstract LLM-ese ({len(llm_ese_hits)}): {', '.join(sorted(set(w.lower() for w in llm_ese_hits))[:3])}")
     if cliche_hits:
-        score += min(25.0, len(cliche_hits) * 12.0)
         reasons.append(f"Cliche phrases ({len(cliche_hits)})")
     if gerund_openers:
-        score += min(20.0, len(gerund_openers) * 9.0)
         reasons.append(f"Gerund-led sentences ({len(gerund_openers)}/{len(sents)}): {', '.join(gerund_openers[:3])}")
     if pivot_traps:
-        score += min(18.0, len(pivot_traps) * 12.0)
         reasons.append(f"AI-humanizer pivot trap ({len(pivot_traps)})")
     if infinitive_openers:
-        score += min(14.0, len(infinitive_openers) * 7.0)
         reasons.append(f"Infinitive-purpose openers ({len(infinitive_openers)}): {', '.join(infinitive_openers[:3])}")
     if len(trans_openers) >= 2 or (len(sents) >= 2 and len(trans_openers) / len(sents) >= 0.35):
-        score += min(20.0, len(trans_openers) * 7.0)
         reasons.append(f"Transition openers ({len(trans_openers)}/{len(sents)})")
     if part_tails:
-        score += min(15.0, len(part_tails) * 7.0)
         reasons.append(f"Participial tails ({len(part_tails)})")
     if summary_closer:
-        score += 12.0
         reasons.append("Formulaic summary/future wrap-up")
     if len(sents) >= 3 and sd_len < 5.5:
-        score += 15.0
-        reasons.append(f"Low burstiness (SD={sd_len:.1f}, CV={cv_len:.2f})")
+        reasons.append(f"Similar sentence lengths (SD={sd_len:.1f}, CV={cv_len:.2f})")
     if em_dashes >= 1:
-        score += min(12.0, em_dashes * 6.0)
         reasons.append(f"Em-dashes ({em_dashes})")
     if len(rule_of_three) >= 1:
-        score += min(12.0, len(rule_of_three) * 6.0)
         reasons.append(f"Rule-of-three ({len(rule_of_three)})")
 
-    score = min(100.0, round(score, 1))
     excerpt = para[:105] + ("..." if len(para) > 105 else "")
 
     return {
@@ -476,7 +461,6 @@ def audit_paragraph(para: str, idx: int) -> Dict[str, Any]:
         "rule_of_three": len(rule_of_three),
         "em_dashes": em_dashes,
         "summary_closer": summary_closer,
-        "heuristic_score": score,
         "reasons": reasons,
         "excerpt": excerpt,
     }
@@ -536,59 +520,10 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
     total_summary_closers = sum(1 for pr in para_reports if pr["summary_closer"])
     invisible = scan_invisible_chars(raw_text)
 
-    k_words = max(total_words / 1000.0, 0.25)
     gerund_pct = (len(all_gerunds) / total_sents * 100.0) if total_sents else 0.0
     trans_ratio = (len(all_trans) / total_sents) if total_sents else 0.0
 
-    burst_risk = 0.0
-    if total_sents >= 3:
-        if sd_len < 4.5:
-            burst_risk += 40
-        elif sd_len < 6.0:
-            burst_risk += 25
-        elif sd_len < 7.0:
-            burst_risk += 12
-        if cv_len < 0.28:
-            burst_risk += 22
-        elif cv_len < 0.35:
-            burst_risk += 10
-        if flat_ratio > 0.50:
-            burst_risk += 18
-        elif flat_ratio > 0.40:
-            burst_risk += 8
-        if len(para_wcs) >= 4 and para_wc_cv < 0.20:
-            burst_risk += 20
-        elif len(para_wcs) >= 4 and para_wc_cv < 0.26:
-            burst_risk += 10
-    burst_risk = min(100.0, burst_risk)
-
-    lex_risk = min(
-        100.0,
-        (len(all_buzz) / k_words) * 6.0
-        + (len(all_cliches) / k_words) * 10.0
-        + (len(all_llm_ese) / k_words) * 5.5,
-    )
-
-    summary_ratio = (total_summary_closers / len(para_reports)) if para_reports else 0.0
-    struct_risk = min(
-        100.0,
-        trans_ratio * 120.0
-        + max(0.0, gerund_pct - 6.0) * 3.2
-        + len(all_pivots) * 14.0
-        + (total_part_tails / k_words) * 5.5
-        + (total_em_dashes / k_words) * 5.0
-        + (total_rule3 / k_words) * 4.5
-        + summary_ratio * 35.0,
-    )
-
     inv_total = sum(invisible.values())
-    prov_risk = min(100.0, inv_total * 15.0)
-
-    overall = round(
-        0.25 * burst_risk + 0.35 * lex_risk + 0.35 * struct_risk + 0.05 * prov_risk,
-        1,
-    )
-    level = "LOW" if overall < 20 else ("MODERATE" if overall < 45 else "HIGH")
 
     short_text_warning = (
         "Short text (<300 words). Interpret local style summaries in context. This is not a detector threshold."
@@ -598,22 +533,14 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
 
     return {
         "mode": mode,
-        "disclaimer": "Heuristic style-signal proxy only; NOT equivalent to official GPTZero or Turnitin AI scores.",
+        "disclaimer": "Descriptive style counts. NOT equivalent to a detector score.",
         "short_text_warning": short_text_warning,
         "summary": {
-            "heuristic_signal_score": overall,
-            "signal_level": level,
-            "subscores": {
-                "burstiness_and_symmetry": round(burst_risk, 1),
-                "lexical_and_llm_ese": round(lex_risk, 1),
-                "deep_syntax_and_templates": round(struct_risk, 1),
-                "provenance_invisible": round(prov_risk, 1),
-            },
             "total_paragraphs": len(para_reports),
             "total_sentences": total_sents,
             "total_words": total_words,
         },
-        "burstiness": {
+        "sentence_length": {
             "mean_sentence_len": round(mean_len, 2),
             "sd_sentence_len": round(sd_len, 2),
             "cv_sentence_len": round(cv_len, 3),
@@ -1188,32 +1115,25 @@ def scrub_text(text: str, ascii_punct: bool = False) -> Tuple[str, Dict[str, int
 
 def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
     s = report["summary"]
-    b = report["burstiness"]
+    b = report["sentence_length"]
     t = report["ai_tells"]
 
     print("=" * 78)
-    print(f"ACADEMIC DE-AIGC STYLE AUDIT v1.3.0 ({report['mode'].upper()}) | HEURISTIC SIGNAL: {s['heuristic_signal_score']}/100 ({s['signal_level']})")
-    print("Note: Heuristic style proxy only -- NOT an official GPTZero or Turnitin score.")
+    print(f"ACADEMIC DE-AIGC STYLE AUDIT v1.6.0 ({report['mode'].upper()})")
+    print(report["disclaimer"])
     print("=" * 78)
     print(f"Scope      : {s['total_paragraphs']} paragraphs | {s['total_sentences']} sentences | {s['total_words']} words")
     if report.get("short_text_warning"):
         print(f"[ADVISORY] {report['short_text_warning']}")
-    sub = s["subscores"]
-    print(
-        f"Sub-Scores : Burstiness/Sym={sub['burstiness_and_symmetry']} | "
-        f"Lexical/LLM-ese={sub['lexical_and_llm_ese']} | "
-        f"DeepSyntax={sub['deep_syntax_and_templates']} | "
-        f"Provenance={sub['provenance_invisible']}"
-    )
     print("-" * 78)
-    print("[1] Burstiness & Paragraph Symmetry")
+    print("[1] Sentence and paragraph lengths")
     print(
-        f"    Sent Mean={b['mean_sentence_len']}w | SD={b['sd_sentence_len']}w (>=7.0) | "
-        f"CV={b['cv_sentence_len']} (>=0.35) | ParaLen CV={b['para_length_cv']} (>=0.25)"
+        f"    Sent Mean={b['mean_sentence_len']}w | SD={b['sd_sentence_len']}w | "
+        f"CV={b['cv_sentence_len']} | ParaLen CV={b['para_length_cv']}"
     )
     print(
         f"    Range={b['min_sentence_len']}-{b['max_sentence_len']}w | "
-        f"Flat(16-25w)={b['flat_zone_16_25w_pct']}% (<40%) | "
+        f"Flat(16-25w)={b['flat_zone_16_25w_pct']}% | "
         f"Short(<=12w)={b['short_le_12w_pct']}% | Long(>=26w)={b['long_ge_26w_pct']}%"
     )
     print("-" * 78)
@@ -1223,26 +1143,26 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
     print(f"    Abstract LLM-ese      : {t['abstract_llm_ese_count']}  "
           + (", ".join(f"{w}({c})" for w, c in t["abstract_llm_ese_top"][:5]) if t["abstract_llm_ese_top"] else "(clean)"))
     print(f"    Cliche Phrases        : {t['cliche_phrase_count']}")
-    print(f"    Gerund-Led Sentences  : {t['gerund_opener_count']} ({t['gerund_opener_pct']}%, target <8%)")
-    print(f"    AI-Humanizer Pivots   : {t['ai_pivot_trap_count']} {t['ai_pivot_traps'][:3]}")
+    print(f"    Gerund-Led Sentences  : {t['gerund_opener_count']} ({t['gerund_opener_pct']}%)")
+    print(f"    Contrastive Pivots   : {t['ai_pivot_trap_count']} {t['ai_pivot_traps'][:3]}")
     print(f"    Transition Openers    : {t['transition_opener_count']} ({t['transition_opener_pct']}%)")
     print(f"    Participial Tails     : {t['participial_tail_count']} | Rule-of-Three: {t['rule_of_three_count']} | Em-Dashes: {t['em_dash_count']}")
     print(f"    Summary/Future Closers: {t['summary_closer_paragraphs']}/{s['total_paragraphs']}")
     print("-" * 78)
-    print(f"[3] Top {top_n} Highest-Signal Paragraphs")
-    ranked = sorted(report["paragraphs"], key=lambda x: x["heuristic_score"], reverse=True)[:top_n]
+    print(f"[3] First {top_n} paragraphs with observations")
+    ranked = [p for p in report["paragraphs"] if p["reasons"]][:top_n]
     for pr in ranked:
-        print(f"    P{pr['index']:02d} [Score {pr['heuristic_score']:4.1f} | {pr['word_count']}w, {pr['sentence_count']}s, SD={pr['sd_sent_len']}] \"{pr['excerpt']}\"")
+        print(f"    P{pr['index']:02d} [{pr['word_count']}w, {pr['sentence_count']}s, SD={pr['sd_sent_len']}] \"{pr['excerpt']}\"")
         if pr["reasons"]:
             print(f"        -> {'; '.join(pr['reasons'])}")
     print("=" * 78)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Academic De-AIGC Toolkit v1.3.0")
+    parser = argparse.ArgumentParser(description="Academic De-AIGC Toolkit v1.6.0")
     subparsers = parser.add_subparsers(dest="cmd", required=True)
 
-    p_audit = subparsers.add_parser("audit", help="Run heuristic style-signal audit.")
+    p_audit = subparsers.add_parser("audit", help="Describe local style patterns.")
     p_audit.add_argument("file", type=Path)
     p_audit.add_argument("--mode", choices=["academic", "reflective"], default="academic")
     p_audit.add_argument("--top", type=int, default=5)
@@ -1318,11 +1238,16 @@ def main(argv: Optional[List[str]] = None) -> int:
             and len(sem["missing_keep_terms"]) == 0
         )
 
+        if __package__:
+            from .semantic_guard import risks
+        else:
+            from semantic_guard import risks
+        flags = risks(raw_orig, raw_rev)
         d = {
-            "heuristic_score": [rep_orig["summary"]["heuristic_signal_score"], rep_rev["summary"]["heuristic_signal_score"]],
-            "sd_sent": [rep_orig["burstiness"]["sd_sentence_len"], rep_rev["burstiness"]["sd_sentence_len"]],
-            "cv_sent": [rep_orig["burstiness"]["cv_sentence_len"], rep_rev["burstiness"]["cv_sentence_len"]],
-            "para_cv": [rep_orig["burstiness"]["para_length_cv"], rep_rev["burstiness"]["para_length_cv"]],
+            "semantic_review": flags,
+            "sd_sent": [rep_orig["sentence_length"]["sd_sentence_len"], rep_rev["sentence_length"]["sd_sentence_len"]],
+            "cv_sent": [rep_orig["sentence_length"]["cv_sentence_len"], rep_rev["sentence_length"]["cv_sentence_len"]],
+            "para_cv": [rep_orig["sentence_length"]["para_length_cv"], rep_rev["sentence_length"]["para_length_cv"]],
             "llm_ese": [rep_orig["ai_tells"]["abstract_llm_ese_count"], rep_rev["ai_tells"]["abstract_llm_ese_count"]],
             "gerund_pct": [rep_orig["ai_tells"]["gerund_opener_pct"], rep_rev["ai_tells"]["gerund_opener_pct"]],
             "pivot_traps": [rep_orig["ai_tells"]["ai_pivot_trap_count"], rep_rev["ai_tells"]["ai_pivot_trap_count"]],
@@ -1331,6 +1256,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         }
         payload = {
             "integrity_passed": integrity_ok,
+            "manual_review_required": bool(flags or sem["warnings"] or not integrity_ok),
             "missing": {
                 "citations": miss_cites,
                 "refs": miss_refs,
@@ -1344,14 +1270,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
             print("=" * 78)
-            print(f"VERIFICATION GATE v1.3.0  |  INTEGRITY: {'PASS' if integrity_ok else 'FAIL'}")
+            print(f"VERIFICATION GATE v1.6.0  |  PROTECTED TOKENS: {'PASS' if integrity_ok else 'FAIL'}")
             print("=" * 78)
-            print(f"  Heuristic Score     : {d['heuristic_score'][0]:>5} -> {d['heuristic_score'][1]:<5} (proxy only)")
+            print("  Manual review:", ", ".join(flags) or "no pattern changes flagged")
             print(f"  Sentence SD / CV    : {d['sd_sent'][0]:>4} / {d['cv_sent'][0]:<5} -> {d['sd_sent'][1]:>4} / {d['cv_sent'][1]:<5}")
-            print(f"  Para Length CV      : {d['para_cv'][0]:>5} -> {d['para_cv'][1]:<5} (target >=0.25)")
+            print(f"  Para Length CV      : {d['para_cv'][0]:>5} -> {d['para_cv'][1]:<5}")
             print(f"  Abstract LLM-ese    : {d['llm_ese'][0]:>5} -> {d['llm_ese'][1]:<5}")
-            print(f"  Gerund Openers %    : {d['gerund_pct'][0]:>4}% -> {d['gerund_pct'][1]:<4}% (target <8%)")
-            print(f"  AI-Pivot Traps      : {d['pivot_traps'][0]:>5} -> {d['pivot_traps'][1]:<5}")
+            print(f"  Gerund Openers %    : {d['gerund_pct'][0]:>4}% -> {d['gerund_pct'][1]:<4}%")
+            print(f"  Contrastive Pivots      : {d['pivot_traps'][0]:>5} -> {d['pivot_traps'][1]:<5}")
             print(f"  Rule-of-Three / —   : {d['rule3'][0]} / {d['em_dashes'][0]} -> {d['rule3'][1]} / {d['em_dashes'][1]}")
             print("-" * 78)
             print(f"  Data Integrity      : Missing Citations={len(miss_cites)} | Refs={len(miss_refs)} | Numbers={len(miss_nums)} | KeepTerms={len(sem['missing_keep_terms'])}")

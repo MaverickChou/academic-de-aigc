@@ -1,10 +1,10 @@
 ---
 name: academic-de-aigc
 metadata:
-  version: '1.5.0'
+  version: '1.6.0'
 description: >-
   Edit English academic papers and reflective coursework in LaTeX, Markdown, DOCX
-  or plain text. Use for academic polishing, author-voice revision, multi-draft comparison, cross-section consistency checks, de-AIGC requests
+  or plain text. Use for academic polishing, author-voice revision, multi-draft comparison, cross-section consistency checks, private research records, de-AIGC requests
   and interpretation of GPTZero, ZeroGPT, Turnitin or third-party detector feedback. Also use for literature reviews,
   reference searches, DOI verification, evidence checks, APA 7 formatting and
   citation audits (文献检索、引用核查、参考文献). Preserve research evidence,
@@ -12,6 +12,12 @@ description: >-
 ---
 
 # Academic editing and reference verification
+
+## Offline tools
+
+For a multi-draft review, project index, author profile, assistance log or report comparison, read [Offline review](references/offline_review.md). Keep outputs private and create persistent profiles or logs only on request. Use manuscript.py review for document, paragraph and sentence locations and exact knowledge checks. Use its profile and record commands for approved samples and real actions. Use detector_report.py to validate transcribed report metadata before comparing results. Report missing evidence and avoid inferring scores for unseen material.
+
+In verify, distinguish protected-token retention from manual review. Inspect delta.semantic_review even when the command succeeds. In review_candidates.py check distinct_alternatives and each block's semantic_review. State how many distinct alternatives were actually compared when reporting a selection. Restore an unsupported change. No minimum is required unless the user requests one.
 
 ## Manuscript review
 
@@ -30,7 +36,7 @@ For multiple UTF-8 text drafts, run `python scripts/review_candidates.py origina
 
 For academic voice or de-AIGC edits, consult [Editorial review](references/ai_patterns_and_rewriting_guide.md). For major revisions use [Examples](references/human_academic_style_anchors.md) selectively. For scores, screenshots or a stalled revision, read [Detector evidence](references/detector_evidence.md) first. Use scripts/report_scope.py for comparable local TXT excerpts. Its output describes the supplied files only.
 
-Local style flags, legacy targets and numeric scores are exploratory diagnostics. Never optimise them as substitutes for an external detector, infer a writer's identity, or turn a score into a percentage of passages. Keep manuscripts local unless a specific transfer is explicitly authorised. Do not run external detection or translation loops by default.
+Local counts describe writing and formatting patterns. Never optimise them as substitutes for an external detector, infer a writer's identity, or turn a score into a percentage of passages. Keep manuscripts local unless a specific transfer is explicitly authorised. Do not run external detection or translation loops by default.
 
 ## Editing principles
 

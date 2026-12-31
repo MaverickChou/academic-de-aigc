@@ -1,4 +1,9 @@
 """Compare UTF-8 drafts locally. Flags require human review, never a score."""
+if __package__:
+    from .semantic_guard import risks
+else:
+    from semantic_guard import risks
+
 import argparse
 import difflib
 import hashlib
@@ -28,10 +33,12 @@ def compare(before, after, terms):
     for op, i, j, k, end in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if op == "equal":
             continue
-        left, right = (observe("\n\n".join(block), terms) for block in (a[i:j], b[k:end]))
+        old, new = "\n\n".join(a[i:j]), "\n\n".join(b[k:end])
+        left, right = observe(old, terms), observe(new, terms)
         changes.append({"operation": op, "before": list(range(i+1, j+1)),
                         "after": list(range(k+1, end+1)),
-                        "review": [key for key in left if left[key] != right[key]]})
+                        "review": [key for key in left if left[key] != right[key]],
+                        "semantic_review": risks(old, new)})
     return changes
 
 
@@ -42,6 +49,7 @@ def main():
     parser.add_argument("--selected", type=int, help="Human choice, 0 for original")
     parser.add_argument("--reason", help="Private rationale for the choice")
     parser.add_argument("--out", type=Path, help="New private JSON file, defaults to stdout")
+    parser.add_argument("--min-distinct", type=int, default=0, help="Required distinct alternatives excluding original")
     args = parser.parse_args()
     if len(args.files) < 2 or any(not term.strip() for term in args.keep):
         parser.error("Supply the original and at least one alternative. Terms must be nonempty.")
@@ -63,6 +71,10 @@ def main():
             "duplicate_of": seen.get(text), "changes": compare(source, text, args.keep)
         })
         seen.setdefault(text, index)
+    report["distinct_alternatives"] = len(seen) - 1
+    if not 0 <= args.min_distinct <= len(seen) - 1:
+        parser.error("Invalid or unmet distinct alternative count")
+    report["selected_review_required"] = bool(args.selected and report["files"][args.selected]["changes"])
     payload = json.dumps(report, indent=2, ensure_ascii=True)
     if args.out:
         with args.out.open("x", encoding="utf-8") as handle:

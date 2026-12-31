@@ -3,11 +3,38 @@
 [![CI](https://github.com/MaverickChou/academic-de-aigc/actions/workflows/ci.yml/badge.svg)](https://github.com/MaverickChou/academic-de-aigc/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
-**v1.5.0** pairs an academic editing skill with local Python tools for checking citations, comparing revisions and interpreting detector reports. Local checks require only the standard library. Translation is optional and sends text to the selected provider.
+**v1.6.0** pairs an academic editing skill with local Python tools for checking citations, comparing revisions and interpreting detector reports. Local checks require only the standard library. Translation is optional and sends text to the selected provider.
 
 [English](#features) | [中文说明](#中文说明)
 
 ---
+
+## New in 1.6.0
+
+[Offline review guide and JSON examples](references/offline_review.md) · [Release notes](https://github.com/MaverickChou/academic-de-aigc/releases/tag/v1.6.0)
+
+| Capability | Behaviour |
+|---|---|
+| Descriptive audit | Removes aggregate and paragraph scores. Shows readability and pattern counts. |
+| Meaning checks | Flags changed comparisons, group assignments, citation context, units and claim strength. |
+| Detector records | Reads one or two manually transcribed JSON reports, preserving labels. |
+| Three-level review | Locates sections, paragraphs and sentence observations in TXT exports. |
+| Provenance | Records declared actions with UTC time and hashes of the file and optional preceding record. |
+| Author profile | Separates supplied preferences from sample counts and reports missing samples. |
+| Evidence quality | Flags uncertain scans, mixed providers, masked labels and inconsistent boundaries. |
+| Candidate checks | Counts distinct alternatives and supports an optional minimum. |
+| Project knowledge | Checks exact wording in named sections against a user-supplied index. |
+| Regression coverage | Tests reversed inequalities, swapped group results and moved citations alongside existing checks. |
+
+~~~sh
+python scripts/manuscript.py review paper.txt
+python scripts/manuscript.py profile --sample essay.txt
+python scripts/manuscript.py record draft.txt --action review --note "Checked Table 1"
+python scripts/detector_report.py a.json b.json
+python scripts/review_candidates.py original.txt a.txt b.txt --min-distinct 2
+~~~
+
+**Migration from 1.5.0.** Audit JSON removes summary.heuristic_signal_score, signal_level, subscores and paragraph heuristic_score. The sentence_length object replaces burstiness. Verify removes delta.heuristic_score and adds delta.semantic_review and manual_review_required. Its exit status still checks protected-token loss. Review contextual warnings even on exit 0. These local checks do not verify authorship or guarantee semantic equivalence.
 
 ## Features
 
@@ -22,7 +49,7 @@
 5. **Format-Preserving DOCX Writeback (`backtranslate` & `docx-apply`)**: Optional `pip install python-docx` enables rewriting `.docx` body paragraphs while preserving headings, fonts, tables, headers, and footers.
 6. **Provenance Scrubbing (`scrub`)**: Removes zero-width spaces (`U+200B`), soft hyphens, non-breaking spaces, and smart quotes.
 
-### Eight review modules in v1.5.0
+### Eight editorial modules
 
 The [review guide](references/manuscript_review.md) directs the editing assistant. The local comparison script supports review with evidence from text changes. No model training, automatic grading or detector access is involved.
 
@@ -62,11 +89,11 @@ For a private revision diff and lossless text splits, use `python scripts/revisi
 
 ## Installation
 
-Download the [v1.5.0 skill ZIP](https://github.com/MaverickChou/academic-de-aigc/releases/download/v1.5.0/academic-de-aigc-1.5.0.zip) and extract its academic-de-aigc folder under your skills directory, or use Git. Local review tools require Python 3.9+.
+Download the [v1.6.0 skill ZIP](https://github.com/MaverickChou/academic-de-aigc/releases/download/v1.6.0/academic-de-aigc-1.6.0.zip) and extract its academic-de-aigc folder under your skills directory, or use Git. Local review tools require Python 3.9+.
 
 ```bash
 # Codex
-git clone --branch v1.5.0 https://github.com/MaverickChou/academic-de-aigc.git ~/.codex/skills/academic-de-aigc
+git clone --branch v1.6.0 https://github.com/MaverickChou/academic-de-aigc.git ~/.codex/skills/academic-de-aigc
 
 # Antigravity
 git clone https://github.com/MaverickChou/academic-de-aigc.git ~/.gemini/config/skills/academic-de-aigc
@@ -86,7 +113,7 @@ pip install python-docx
 ## CLI Usage (`scripts/aigc_audit.py`)
 
 ```bash
-# 1. Heuristic style-signal audit
+# 1. Descriptive style audit
 python scripts/aigc_audit.py audit paper.tex --mode academic
 python scripts/aigc_audit.py audit reflection.txt --mode reflective
 
@@ -121,7 +148,7 @@ python -m unittest discover -s tests -v
 
 ## Limitations & Technical Background
 
-- [GPTZero research](https://arxiv.org/abs/2602.13042) describes a hierarchical classification system. The [official guide](https://support.gptzero.me/articles/4965048546-how-do-i-interpret-a-gptzero-result) explains how to interpret confidence for a submission. A local style score cannot predict an external result.
+- [GPTZero research](https://arxiv.org/abs/2602.13042) describes a hierarchical classification system. The [official guide](https://support.gptzero.me/articles/4965048546-how-do-i-interpret-a-gptzero-result) explains how to interpret confidence for a submission. Local measurements cannot predict an external result.
 
 - **Unauthenticated NMT Endpoints**: The default `auto` provider uses public NMT endpoints that may rate-limit under heavy batch loads. For production or long theses, set `DEEPL_API_KEY`, `AZURE_TRANSLATOR_KEY`, or self-hosted `LIBRETRANSLATE_URL`.
 - **Semantic Verification Scope**: `verify` guards against dropped numbers, citations, protected terms, negation polarity flips, and large lexical/length drift, but human domain review is still required before submission.
@@ -131,9 +158,17 @@ python -m unittest discover -s tests -v
 
 ## 中文说明
 
-**academic-de-aigc v1.5.0** 面向英文学术论文和反思作业，支持本地文风审查、引用及数据核对、修改记录与分段导出。
+**academic-de-aigc v1.6.0** 面向英文学术论文和反思作业，支持本地文风审查、引用及数据核对、修改记录与分段导出。
 
-[八个审校模块](references/manuscript_review.md)涵盖作者风格、语义保真、论文知识库、多稿择优、段落功能、跨章节逻辑、修改历史和学科适配。作者样本可选，知识库按项目整理。默认不保存个人风格档案。
+### 1.6.0 十项更新
+
+移除综合预测分，补上语义与引用位置复核、检测记录解析、文档至句子三级检查、真实操作记录、个人偏好与样本统计、报告可比性判断、候选稿去重、论文知识库核对及回归测试。
+
+运行 python scripts/manuscript.py review paper.txt 查看分层结果。可使用 --knowledge facts.json 核对指定章节的术语和数值。detector_report.py 读取手动转录的报告，不向检测平台发送论文。[命令及输入示例](references/offline_review.md)
+
+升级旧版脚本时请注意，JSON 已移除综合分和段落评分，句长字段改为 sentence_length。退出码为零仍需检查语义提示。历史记录仅说明已登记的操作，无法证明作者身份。
+
+[八个基础审校模块](references/manuscript_review.md)涵盖作者风格、语义保真、论文知识库、多稿择优、段落功能、跨章节逻辑、修改历史和学科适配。作者样本可选，知识库按项目整理。默认不保存个人风格档案。
 
 - 用 `python scripts/review_candidates.py 原稿.txt 甲稿.txt 乙稿.txt` 离线比较多个版本。原稿编号为 0。工具标出可能有风险的英文表达变化，由审校者结合证据决定是否保留原句。
 - 用 `--selected 1 --reason "保留研究限定条件" --out ../private/decision.json` 记录选择。输出目录需已存在。恢复原稿需要另存的原始文件，JSON 只记录决策和差异位置。
