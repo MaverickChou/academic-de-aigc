@@ -41,17 +41,22 @@ def profile(paths, preferences):
                 confirmed_preferences=preferences)
 
 
-def analyse(text, knowledge):
-    """Use short standalone headings and blank-line paragraphs in a TXT export."""
+def blocks(text):
     section = "(opening)"
-    sections = {}
-    paragraphs = []
     for block in re.split(r"\n[ \t]*\n+", text.strip()):
         first, _, rest = block.partition("\n")
         if re.match(r"^(?:#{1,6}\s+|\d+(?:\.\d+)*\.?\s+[A-Z])", first) or re.fullmatch(
                 r"Abstract|Introduction|Methods|Methodology|Results|Discussion|Conclusion|References", first, re.I):
             section = first.lstrip("# ").strip()
             block = rest.strip()
+        yield section, block
+
+
+def analyse(text, knowledge):
+    """Use short standalone headings and blank-line paragraphs in a TXT export."""
+    sections = {}
+    paragraphs = []
+    for section, block in blocks(text):
         sections.setdefault(section, [])
         if not block:
             continue

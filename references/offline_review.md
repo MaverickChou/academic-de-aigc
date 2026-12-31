@@ -1,4 +1,4 @@
-# Offline review in v1.6.0
+# Offline review in v1.7.0
 
 Run from the skill root with Python 3.9+ and UTF-8 text exports. Use blank lines between paragraphs. Keep inputs and reports in the private project. Manuscript and candidate commands use stdout unless --out names a new file in an existing directory. For read-only tasks skip persistent records.
 
@@ -58,4 +58,4 @@ Transcribe a supplied screenshot locally into JSON. Leave unknowns absent. Recor
 python scripts/detector_report.py a.json b.json
 ~~~
 
-One report returns concerns. Two also compare provider, model, mode, language, metric, scope, coverage and label names. Use coverage full or excerpt. Give the same scope only to matched boundaries. A matched excerpt supports only an excerpt comparison. Truncation, a warning, missing provenance or masked values block automatic comparison. Enter percentages as numbers from 0 to 100 or the string "*%". This offline tool cannot authenticate reports. Use report_scope.py for local excerpt hashes.
+For three or more records and provider-specific fields see [History](history.md). One report returns concerns. Two also compare provider, model, mode, language, metric, scope, coverage and label names. Use coverage full or excerpt. Give the same scope only to matched boundaries. A matched excerpt supports only an excerpt comparison. Truncation, a warning, missing provenance or masked values block automatic comparison. Enter percentages as numbers from 0 to 100 or the string "*%". This offline tool cannot authenticate reports. Use report_scope.py for local excerpt hashes.

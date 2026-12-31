@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Academic De-AIGC Audit, Verification, NMT Back-Translation, and Scrubbing Tool (v1.6.0).
+Academic De-AIGC Audit, Verification, NMT Back-Translation, and Scrubbing Tool (v1.7.0).
 Core commands use Python 3 standard library only (zero required third-party dependencies).
 Optional: install `python-docx` to enable format-preserving `.docx` writeback.
 
@@ -1119,7 +1119,7 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
     t = report["ai_tells"]
 
     print("=" * 78)
-    print(f"ACADEMIC DE-AIGC STYLE AUDIT v1.6.0 ({report['mode'].upper()})")
+    print(f"ACADEMIC DE-AIGC STYLE AUDIT v1.7.0 ({report['mode'].upper()})")
     print(report["disclaimer"])
     print("=" * 78)
     print(f"Scope      : {s['total_paragraphs']} paragraphs | {s['total_sentences']} sentences | {s['total_words']} words")
@@ -1159,7 +1159,7 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Academic De-AIGC Toolkit v1.6.0")
+    parser = argparse.ArgumentParser(description="Academic De-AIGC Toolkit v1.7.0")
     subparsers = parser.add_subparsers(dest="cmd", required=True)
 
     p_audit = subparsers.add_parser("audit", help="Describe local style patterns.")
@@ -1270,7 +1270,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
             print("=" * 78)
-            print(f"VERIFICATION GATE v1.6.0  |  PROTECTED TOKENS: {'PASS' if integrity_ok else 'FAIL'}")
+            print(f"VERIFICATION GATE v1.7.0  |  PROTECTED TOKENS: {'PASS' if integrity_ok else 'FAIL'}")
             print("=" * 78)
             print("  Manual review:", ", ".join(flags) or "no pattern changes flagged")
             print(f"  Sentence SD / CV    : {d['sd_sent'][0]:>4} / {d['cv_sent'][0]:<5} -> {d['sd_sent'][1]:>4} / {d['cv_sent'][1]:<5}")

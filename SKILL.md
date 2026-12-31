@@ -1,10 +1,10 @@
 ---
 name: academic-de-aigc
 metadata:
-  version: '1.6.0'
+  version: '1.7.0'
 description: >-
   Edit English academic papers and reflective coursework in LaTeX, Markdown, DOCX
-  or plain text. Use for academic polishing, author-voice revision, multi-draft comparison, cross-section consistency checks, private research records, de-AIGC requests
+  or plain text. Use for academic polishing, author-voice revision, multi-draft comparison, cross-section consistency checks, revision history, econometrics review, private research records, de-AIGC requests
   and interpretation of GPTZero, ZeroGPT, Turnitin or third-party detector feedback. Also use for literature reviews,
   reference searches, DOI verification, evidence checks, APA 7 formatting and
   citation audits (文献检索、引用核查、参考文献). Preserve research evidence,
@@ -12,6 +12,12 @@ description: >-
 ---
 
 # Academic editing and reference verification
+
+## Revision history and multi-report review
+
+For ordered drafts, report stability, economic results, contribution review or a private dashboard, read [History](references/history.md). Use scripts/history.py for one or more TXT exports. Follow document, section, paragraph, sentence and clause locations back to the actual evidence. Inspect both cumulative and recent drift. Pause automatic edits for unresolved warnings, duplicate drafts or a score-only goal. Continue requested analysis. Generate HTML only when requested and keep it private because it embeds draft text.
+
+For ZeroGPT, distinguish the displayed percentage from verified text coverage and classification confidence. Preserve unknowns. Use scripts/detector_report.py for manually transcribed records. Separate repeat scans from different drafts, estimates from native readings and vendor tests from independent research. Review genuine provenance before discussing possible false positives.
 
 ## Offline tools
 

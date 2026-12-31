@@ -23,3 +23,9 @@ Record provider, displayed product, model/version if shown, date, source file, a
 Run python scripts/report_scope.py A.txt B.txt --first 62,18,20 --second 65,15,20 for reported percentages in Human,Mixed,AI order only when those three labels are present. Omit both triples for text comparison alone. Supply exact UTF-8 excerpts if available. The command normalises line endings and BOM, reads no network data and prints no manuscript text. Hashes identify local input only. A local word count cannot verify a site's tokenisation or truncation.
 
 Equal displayed AI values can coexist with changes in the other labels. Rounded display values could also hide small differences. Neither observation establishes why a detector returned its score. Distinguish different sections from before/after revisions of the same section. Compare only with matched provider, model, mode and boundaries. If the same passage is not confirmed, describe the readings separately. Keep filenames and reports private. Never infer an external scan from a local audit.
+
+## ZeroGPT and independent evidence
+
+Use the [history guide](history.md) for multi-report analysis. [DeepAnalyse](https://www.zerogpt.com/deep-analyse) describes multiple stages and sentence highlighting without disclosing the full aggregation logic. Separate the [vendor benchmark](https://www.zerogpt.com/detection-accuracy) from a single displayed percentage. No formula follows from these summaries.
+
+[Rehabilitation articles](https://link.springer.com/article/10.1007/s40979-024-00155-6) illustrate that rewritten material can still be flagged. [Student writing](https://www.frontiersin.org/journals/education/articles/10.3389/feduc.2024.1374889/full) illustrates why edit distance cannot predict an individual result. [Ophthalmology introductions](https://pmc.ncbi.nlm.nih.gov/articles/PMC12499719/) illustrate overlap in observed scores. Keep model date, genre and sample selection attached to each claim.

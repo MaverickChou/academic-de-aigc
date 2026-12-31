@@ -3,21 +3,45 @@
 [![CI](https://github.com/MaverickChou/academic-de-aigc/actions/workflows/ci.yml/badge.svg)](https://github.com/MaverickChou/academic-de-aigc/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
-**v1.6.0** pairs an academic editing skill with local Python tools for checking citations, comparing revisions and interpreting detector reports. Local checks require only the standard library. Translation is optional and sends text to the selected provider.
+**v1.7.0** pairs an academic editing skill with local Python tools for checking citations, comparing revisions and interpreting detector reports. Local checks require only the standard library. Translation is optional and sends text to the selected provider.
 
 [English](#features) | [中文说明](#中文说明)
 
 ---
 
-## New in 1.6.0
+## New in 1.7.0
 
-[Offline review guide and JSON examples](references/offline_review.md) · [Release notes](https://github.com/MaverickChou/academic-de-aigc/releases/tag/v1.6.0)
+[Revision history, metrics and report schema](references/history.md) · [Release notes](https://github.com/MaverickChou/academic-de-aigc/releases/tag/v1.7.0)
+
+~~~sh
+python scripts/history.py original.txt second.txt final.txt --html review.html --out review.json
+python scripts/detector_report.py first.json second.json third.json
+~~~
+
+| Review task | What to inspect |
+|---|---|
+| 1. Provider-specific reports | Preserve ZeroGPT labels separately from GPTZero confidence, Turnitin metrics and T-Checker estimates. |
+| 2. Five levels | Navigate from the document and section to a paragraph, sentence and candidate claim. |
+| 3. Quality regression | Compare against both the baseline and previous draft for changes in qualifications and supporting evidence. |
+| 4. Revision analytics | Compare word sets, five-word overlap, edit distance, TF-IDF and four retention measures. |
+| 5. Possible false positives | Inspect provenance and coverage before drawing conclusions. |
+| 6. Stability | Separate repeated inputs by hash and matching metadata. Report counts, means, spread and ceiling values. |
+| 7. Stop rules | Pause automatic edits on evidence warnings, repeated drafts or score-only requests. |
+| 8. Econometrics | Check model wording, uncertainty, mechanisms, scales and identification against actual results. |
+| 9. Contribution | Locate prompts for sample choice, measurements, interpretation and limitations. |
+| 10. Offline dashboard | Expand versions, read side-by-side changes and inspect the supplied reports. |
+
+**Privacy** — HTML embeds the text of every input. Keep outputs outside source control. Use new output filenames. The CLI makes no detector requests. Pattern matches and comparisons require human interpretation. Existing one- and two-report calls still work, with additional evidence checks.
+
+## Existing offline tools
+
+[Offline review guide and JSON examples](references/offline_review.md) · [Release notes](https://github.com/MaverickChou/academic-de-aigc/releases/tag/v1.7.0)
 
 | Capability | Behaviour |
 |---|---|
 | Descriptive audit | Removes aggregate and paragraph scores. Shows readability and pattern counts. |
 | Meaning checks | Flags changed comparisons, group assignments, citation context, units and claim strength. |
-| Detector records | Reads one or two manually transcribed JSON reports, preserving labels. |
+| Detector records | Reads one or more manually transcribed JSON reports, preserving labels. |
 | Three-level review | Locates sections, paragraphs and sentence observations in TXT exports. |
 | Provenance | Records declared actions with UTC time and hashes of the file and optional preceding record. |
 | Author profile | Separates supplied preferences from sample counts and reports missing samples. |
@@ -89,11 +113,11 @@ For a private revision diff and lossless text splits, use `python scripts/revisi
 
 ## Installation
 
-Download the [v1.6.0 skill ZIP](https://github.com/MaverickChou/academic-de-aigc/releases/download/v1.6.0/academic-de-aigc-1.6.0.zip) and extract its academic-de-aigc folder under your skills directory, or use Git. Local review tools require Python 3.9+.
+Download the [v1.7.0 skill ZIP](https://github.com/MaverickChou/academic-de-aigc/releases/download/v1.7.0/academic-de-aigc-1.7.0.zip) and extract its academic-de-aigc folder under your skills directory, or use Git. Local review tools require Python 3.9+.
 
 ```bash
 # Codex
-git clone --branch v1.6.0 https://github.com/MaverickChou/academic-de-aigc.git ~/.codex/skills/academic-de-aigc
+git clone --branch v1.7.0 https://github.com/MaverickChou/academic-de-aigc.git ~/.codex/skills/academic-de-aigc
 
 # Antigravity
 git clone https://github.com/MaverickChou/academic-de-aigc.git ~/.gemini/config/skills/academic-de-aigc
@@ -158,9 +182,19 @@ python -m unittest discover -s tests -v
 
 ## 中文说明
 
-**academic-de-aigc v1.6.0** 面向英文学术论文和反思作业，支持本地文风审查、引用及数据核对、修改记录与分段导出。
+**academic-de-aigc v1.7.0** 面向英文学术论文和反思作业，支持本地文风审查、引用及数据核对、修改记录与分段导出。
 
-### 1.6.0 十项更新
+### v1.7.0 多版本复核
+
+本版新增平台专属报告解析、五层审校、改写退步检查、多稿统计、误报证据复核、重复检测分析、停止规则、计量经济学专项检查、研究贡献提示与离线仪表盘。
+
+~~~sh
+python scripts/history.py 原稿.txt 二稿.txt 终稿.txt --html 审查.html --out 记录.json
+~~~
+
+按时间顺序传入文件。仪表盘会嵌入各版正文，请仅保存在私人目录。使用手动转录的检测记录，不自动上传文本。规则只提示可能的问题，无法验证来源真伪、重新估计模型或预测检测得分。[参数与示例](references/history.md)
+
+### 基础审校工具
 
 移除综合预测分，补上语义与引用位置复核、检测记录解析、文档至句子三级检查、真实操作记录、个人偏好与样本统计、报告可比性判断、候选稿去重、论文知识库核对及回归测试。
 
