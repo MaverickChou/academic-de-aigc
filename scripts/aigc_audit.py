@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Academic De-AIGC Audit, Verification, NMT Back-Translation, and Scrubbing Tool (v1.1.0).
+Academic De-AIGC Audit, Verification, NMT Back-Translation, and Scrubbing Tool (v1.3.0).
 Core commands use Python 3 standard library only (zero required third-party dependencies).
 Optional: install `python-docx` to enable format-preserving `.docx` writeback.
 
@@ -591,8 +591,7 @@ def analyze_document(raw_text: str, ext: str, mode: str = "academic") -> Dict[st
     level = "LOW" if overall < 20 else ("MODERATE" if overall < 45 else "HIGH")
 
     short_text_warning = (
-        "Short text (<300 words): avoid isolated NMT back-translation (may trigger GPTZero 5.0b "
-        "Paraphraser Shield); prefer minimal-edit human drafting or evaluate inside full manuscript."
+        "Short text (<300 words). Interpret local style summaries in context. This is not a detector threshold."
         if total_words < 300
         else ""
     )
@@ -1192,7 +1191,7 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
     t = report["ai_tells"]
 
     print("=" * 78)
-    print(f"ACADEMIC DE-AIGC STYLE AUDIT v1.1 ({report['mode'].upper()}) | HEURISTIC SIGNAL: {s['heuristic_signal_score']}/100 ({s['signal_level']})")
+    print(f"ACADEMIC DE-AIGC STYLE AUDIT v1.3.0 ({report['mode'].upper()}) | HEURISTIC SIGNAL: {s['heuristic_signal_score']}/100 ({s['signal_level']})")
     print("Note: Heuristic style proxy only -- NOT an official GPTZero or Turnitin score.")
     print("=" * 78)
     print(f"Scope      : {s['total_paragraphs']} paragraphs | {s['total_sentences']} sentences | {s['total_words']} words")
@@ -1239,7 +1238,7 @@ def print_audit_report(report: Dict[str, Any], top_n: int) -> None:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Academic De-AIGC Toolkit v1.1.0")
+    parser = argparse.ArgumentParser(description="Academic De-AIGC Toolkit v1.3.0")
     subparsers = parser.add_subparsers(dest="cmd", required=True)
 
     p_audit = subparsers.add_parser("audit", help="Run heuristic style-signal audit.")
@@ -1344,7 +1343,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
             print("=" * 78)
-            print(f"VERIFICATION GATE v1.1  |  INTEGRITY: {'PASS' if integrity_ok else 'FAIL'}")
+            print(f"VERIFICATION GATE v1.3.0  |  INTEGRITY: {'PASS' if integrity_ok else 'FAIL'}")
             print("=" * 78)
             print(f"  Heuristic Score     : {d['heuristic_score'][0]:>5} -> {d['heuristic_score'][1]:<5} (proxy only)")
             print(f"  Sentence SD / CV    : {d['sd_sent'][0]:>4} / {d['cv_sent'][0]:<5} -> {d['sd_sent'][1]:>4} / {d['cv_sent'][1]:<5}")

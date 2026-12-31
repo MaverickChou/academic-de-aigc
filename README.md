@@ -3,7 +3,7 @@
 [![CI](https://github.com/MaverickChou/academic-de-aigc/actions/workflows/ci.yml/badge.svg)](https://github.com/MaverickChou/academic-de-aigc/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 
-An open-source **Agent Skill** (`SKILL.md`) + **zero-dependency Python audit, semantic verification & non-AI NMT back-translation toolkit** designed to lower AI detection signals on **GPTZero (Model 5.0b+)** and **Turnitin AI** for English academic papers and reflective coursework — while preserving numerical data, formulas, citations, and domain terminology.
+**v1.3.0** pairs an academic editing skill with local Python tools for checking citations, comparing revisions and interpreting detector reports. Local checks require only the standard library. Translation is optional and sends text to the selected provider.
 
 [English](#features) | [中文说明](#中文说明)
 
@@ -11,10 +11,10 @@ An open-source **Agent Skill** (`SKILL.md`) + **zero-dependency Python audit, se
 
 ## Features
 
-1. **Deep Heuristic Style Audit (`audit`)**: Detects surface tells (*delve*, *tapestry*, em-dashes, Rule-of-Three) and deep neural-detector proxies (*gerund-opener addiction, AI-humanizer pivot traps, abstract corporate/academic LLM-ese, paragraph-length symmetry, invisible Unicode characters*). Supports `.tex`, `.md`, `.txt`, and `.docx`.
-2. **Anti-Textbook / Concrete Rewriting (`SKILL.md`)**: Supports `--mode academic` (research papers/abstracts/rebuttals) and `--mode reflective` (coursework/journals), stripping textbook definitions and generic third-person hypotheticals.
-3. **Pluggable Non-AI NMT Back-Translation (`backtranslate`)**:
-   - Breaks LLM token-probability trajectories via `EN -> zh-CN/de/ja -> EN` with smart batching, exponential backoff retry, and automatic freezing of `\cite{}`, inline math `$...$`, and `--keep` domain terms.
+1. **Local style audit** (`audit`) highlights repetition and formatting issues for review in TXT, Markdown, LaTeX and DOCX.
+2. **Editing guidance** distinguishes research papers from reflective coursework and protects evidence during revision.
+3. **Optional translation** (`backtranslate`) requires permission to share the text with the selected provider.
+
    - Supports `--provider auto` (Google NMT with automatic MyMemory fallback), plus official API providers via environment variables: `--provider deepl` (`DEEPL_API_KEY`), `--provider azure` (`AZURE_TRANSLATOR_KEY`, `AZURE_TRANSLATOR_REGION`), and `--provider libre` (`LIBRETRANSLATE_URL`).
 4. **Integrity & Semantic Guardrails (`verify`)**:
    - **Hard Gate**: Zero dropped citations, LaTeX refs, numbers, or `--keep` domain terms (exits with code `2` on loss).
@@ -22,31 +22,15 @@ An open-source **Agent Skill** (`SKILL.md`) + **zero-dependency Python audit, se
 5. **Format-Preserving DOCX Writeback (`backtranslate` & `docx-apply`)**: Optional `pip install python-docx` enables rewriting `.docx` body paragraphs while preserving headings, fonts, tables, headers, and footers.
 6. **Provenance Scrubbing (`scrub`)**: Removes zero-width spaces (`U+200B`), soft hyphens, non-breaking spaces, and smart quotes.
 
-### Real-World Benchmark
-On a 930-word university reflection draft tested end-to-end:
-- **GPTZero (Model 5.0b)**: `100% AI / 0% Human` → **`79% Human / 21% AI` (`entirely human`)**
-- **T-Checker**: `87% AI / 12% Human` → **`72% Human / 26% AI` (`very likely human-written`)**
+### Compare two excerpts offline
 
----
-
-## Repository Structure
-
-```text
-academic-de-aigc/
-├── SKILL.md                                     # Main Agent Skill instructions
-├── references/
-│   ├── ai_patterns_and_rewriting_guide.md       # On-demand rewriting handbook
-│   └── human_academic_style_anchors.md          # Pre-2022 human academic style & Fact-Card guide
-├── scripts/
-│   └── aigc_audit.py                            # Zero-dependency Python 3 CLI (v1.2.0)
-├── tests/
-│   └── test_aigc_audit.py                       # Standard-library unittest suite (11 tests)
-├── .github/workflows/ci.yml                     # GitHub Actions CI (Python 3.9/3.11/3.13)
-├── LICENSE
-└── README.md
+```bash
+python scripts/report_scope.py before.txt after.txt --first 62,18,20 --second 65,15,20
 ```
 
----
+These illustrative values follow Human, Mixed, AI order. Omit both flags to compare files alone. The script reports normalised hashes, whitespace word counts and whether the displayed results match. It cannot authenticate the service or confirm which text it checked. See [report interpretation](references/detector_evidence.md).
+
+For a private revision diff and lossless text splits, use `python scripts/revision_guard.py before.txt after.txt new-review-folder --limit 2000`. Keep this folder out of source control.
 
 ## Installation
 
@@ -104,10 +88,8 @@ python -m unittest discover -s tests -v
 
 ## Limitations & Technical Background
 
-- **GPTZero 5.0 Architecture ([arXiv:2602.13042](https://arxiv.org/abs/2602.13042))**: Modern detectors like GPTZero Model 5.0b use a hierarchical multi-task transformer (`Human`, `Mixed`, `Pure AI`, `AI-Polished`, `AI-Paraphrased`) hardened via multi-tiered automated red teaming (**Paraphraser Shield**). Consequently:
-  - **Long-form documents (`>= 500` words)** benefit strongly from our full 5-stage pipeline (including non-AI NMT back-translation).
-  - **Short, jargon-dense abstracts (`< 300` words)** are prone to short-text false positives and `Possible AI Paraphrasing` flags if run through NMT; evaluate them inside the full manuscript and prefer minimal-edit human drafting.
-- **Heuristic Proxy Score Only**: The `audit` command computes a rule-based **Heuristic Style-Signal Score**, which is a diagnostic proxy — **not** an official GPTZero, Turnitin, or ZeroGPT AI percentage.
+- [GPTZero research](https://arxiv.org/abs/2602.13042) describes a hierarchical classification system. The [official guide](https://support.gptzero.me/articles/4965048546-how-do-i-interpret-a-gptzero-result) explains how to interpret confidence for a submission. A local style score cannot predict an external result.
+
 - **Unauthenticated NMT Endpoints**: The default `auto` provider uses public NMT endpoints that may rate-limit under heavy batch loads. For production or long theses, set `DEEPL_API_KEY`, `AZURE_TRANSLATOR_KEY`, or self-hosted `LIBRETRANSLATE_URL`.
 - **Semantic Verification Scope**: `verify` guards against dropped numbers, citations, protected terms, negation polarity flips, and large lexical/length drift, but human domain review is still required before submission.
 - **Academic Integrity**: Use this tool responsibly for stylistic editing and clarity improvement in compliance with your institution's or journal's AI disclosure policies.
@@ -116,8 +98,11 @@ python -m unittest discover -s tests -v
 
 ## 中文说明
 
-**`academic-de-aigc`** 是一个面向英文学术论文与课程反思作业的开源 **Agent Skill + 零依赖 Python 工具链**（v1.1.0）：
-- **五阶段闭环**：启发式深度体检（`audit`）→ 反教科书重构 → **可插拔非 AI 翻译回译**（`backtranslate`，支持 `auto`/`google`/`mymemory`/`deepl`/`azure`/`libre`，自动锁定引用/公式/术语）→ **完整性 + 语义防线校验**（`verify`，新增否定极性守恒、关键词余弦相似度与长度漂移告警）→ 隐形字符清洗（`scrub`）。
+**academic-de-aigc v1.3.0** 面向英文学术论文和反思作业，支持本地文风审查、引用及数据核对、修改记录与分段导出。
+
+- 新增 `report_scope.py`，可离线比较两份文本及手动录入的三类分数。工具不会调用检测平台。
+- 翻译功能会向所选服务发送文本。使用前请确认有权分享材料。
+
 - **可选 DOCX 保留格式回写**：安装 `python-docx` 后支持直接对 `.docx` 保留排版回译或用 `docx-apply` 回写正文。
 - **自带零依赖单元测试与 GitHub Actions CI**：`python -m unittest discover -s tests -v`。
 

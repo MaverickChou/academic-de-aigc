@@ -3,7 +3,7 @@ name: academic-de-aigc
 description: >-
   Edit English academic papers and reflective coursework in LaTeX, Markdown, DOCX
   or plain text. Use for academic polishing, author-voice revision, de-AIGC requests
-  and interpretation of GPTZero or Turnitin feedback. Also use for literature reviews,
+  and interpretation of GPTZero, ZeroGPT, Turnitin or third-party detector feedback. Also use for literature reviews,
   reference searches, DOI verification, evidence checks, APA 7 formatting and
   citation audits (文献检索、引用核查、参考文献). Preserve research evidence,
   citations, equations, formatting and the author's intended meaning.
@@ -17,6 +17,12 @@ description: >-
 - For APA 7 citations or formatting, read [APA 7](references/apa7.md). Honour any explicit institutional style requirements.
 - Preserve existing citations in editing mode. For an authorised citation correction, document the evidence and change only verified fields. Keep unresolved issues visible. Do not infer support for a claim from metadata.
 - Keep manuscripts, inventories, downloaded works and search outputs in the user's project. Never add them to this reusable skill.
+
+## Evidence-led editing and detector reports
+
+For academic voice or de-AIGC edits, consult [Editorial review](references/ai_patterns_and_rewriting_guide.md). For major revisions use [Examples](references/human_academic_style_anchors.md) selectively. For scores, screenshots or a stalled revision, read [Detector evidence](references/detector_evidence.md) first. Use scripts/report_scope.py for comparable local TXT excerpts. Its output describes the supplied files only.
+
+Local style flags, legacy targets and numeric scores are exploratory diagnostics. Never optimise them as substitutes for an external detector, infer a writer's identity, or turn a score into a percentage of passages. Keep manuscripts local unless a specific transfer is explicitly authorised. Do not run external detection or translation loops by default.
 
 ## Editing principles
 
